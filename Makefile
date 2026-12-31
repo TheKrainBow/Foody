@@ -15,7 +15,7 @@ test:
 	docker compose run --rm backend-test; status=$$?; docker compose rm -sf test-db; exit $$status
 
 check:
-	cd front && npx tsc --noEmit
+	cd front && npx tsc --noEmit && npm test
 
 db-shell:
 	docker compose exec db psql -U foody foody

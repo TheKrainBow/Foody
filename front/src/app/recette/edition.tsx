@@ -1,0 +1,275 @@
+import * as ImagePicker from 'expo-image-picker';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, View } from 'react-native';
+
+import { api } from '@/api';
+import { knownIngredients, parseQuantity, suggestIngredients, units, type Ingredient, type Recipe, type RecipeInput, type Unit } from '@/recipes';
+import { useColors } from '@/theme';
+import { BackButton, BottomBar, Button, Card, ErrorText, Field, Header, Icon, Input, Servings, Txt } from '@/ui';
+
+type Row = { key: number; name: string; quantity: string; unit: Unit };
+
+/** Add a recipe, or change it when the route has its id. */
+export default function RecipeForm() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const router = useRouter();
+  const colors = useColors();
+  const nextKey = useRef(1);
+  // Set as soon as the recipe exists: if the photo then fails, saving again must not create a second one.
+  const savedId = useRef(id);
+
+  const [recipes, setRecipes] = useState<Recipe[] | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [name, setName] = useState('');
+  const [servings, setServings] = useState(4);
+  const [duration, setDuration] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [rows, setRows] = useState<Row[]>([{ key: 0, name: '', quantity: '', unit: 'g' }]);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [newPhoto, setNewPhoto] = useState(false);
+  /** The row whose suggestions or units are shown under it. */
+  const [open, setOpen] = useState<{ key: number; choice: 'name' | 'unit' } | null>(null);
+  const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [invalid, setInvalid] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const load = useCallback(() => {
+    setLoadError(null);
+    api<Recipe[]>('GET', '/recipes').then((loaded) => {
+      setRecipes(loaded);
+      if (!id) return;
+      const recipe = loaded.find((item) => item.id === id);
+      if (!recipe) return router.replace('/recettes');
+      setName(recipe.name);
+      setServings(recipe.servings);
+      setDuration(recipe.durationMin ? String(recipe.durationMin) : '');
+      setSourceUrl(recipe.sourceUrl ?? '');
+      setPhotoUri(recipe.photoUrl);
+      setRows(recipe.ingredients.map((item) => ({ key: nextKey.current++, name: item.name, quantity: String(item.quantity).replace('.', ','), unit: item.unit })));
+    }, setLoadError);
+  }, [id, router]);
+  useEffect(load, [load]);
+
+  const known = knownIngredients(recipes ?? []);
+  const change = (key: number, changes: Partial<Row>) => setRows((current) => current.map((row) => (row.key === key ? { ...row, ...changes } : row)));
+
+  const pickPhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] });
+    if (result.canceled) return;
+    setPhotoUri(result.assets[0].uri);
+    setNewPhoto(true);
+  };
+
+  /** What to send, or the first thing to correct. */
+  const validate = (): RecipeInput | string => {
+    if (!name.trim()) return 'Donne un nom à la recette.';
+    const minutes = duration.trim() ? Number(duration) : null;
+    if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 2880)) return 'La durée est un nombre de minutes, par exemple 45.';
+    const url = sourceUrl.trim();
+    if (url && !/^https?:\/\/\S+$/.test(url)) return 'Le lien doit commencer par https://';
+    const ingredients: Ingredient[] = [];
+    for (const row of rows) {
+      if (!row.name.trim() && !row.quantity.trim()) continue;
+      const quantity = parseQuantity(row.quantity);
+      if (!row.name.trim()) return 'Un ingrédient n’a pas de nom.';
+      if (quantity === null) return `Indique la quantité de « ${row.name.trim()} », par exemple 200 ou 1,5.`;
+      ingredients.push({ name: row.name.trim(), quantity, unit: row.unit });
+    }
+    return { name: name.trim(), servings, durationMin: minutes, sourceUrl: url || null, ingredients };
+  };
+
+  const save = async () => {
+    const recipe = validate();
+    setError(null);
+    setInvalid(typeof recipe === 'string' ? recipe : '');
+    if (typeof recipe === 'string') return;
+    setBusy('save');
+    try {
+      const saved = savedId.current ? await api<Recipe>('PUT', `/recipes/${savedId.current}`, recipe) : await api<Recipe>('POST', '/recipes', recipe);
+      savedId.current = saved.id;
+      if (newPhoto && photoUri) {
+        const photo = await (await fetch(photoUri)).blob();
+        await api('PUT', `/recipes/${saved.id}/photo`, photo);
+      }
+      if (id) router.back();
+      else router.replace(`/recette/${saved.id}`);
+    } catch (failure) {
+      setError(failure);
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    setError(null);
+    setBusy('delete');
+    try {
+      await api('DELETE', `/recipes/${id}`);
+      router.dismissTo('/recettes');
+    } catch (failure) {
+      setError(failure);
+      setBusy(null);
+      setDeleting(false);
+    }
+  };
+
+  const title = id ? 'Modifier la recette' : 'Ajouter une recette';
+  if (!recipes) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Header title={title} left={<BackButton />} />
+        <View style={{ padding: 16, gap: 12 }}>
+          {loadError ? (
+            <>
+              <ErrorText error={loadError} />
+              <Button label="Réessayer" onPress={load} />
+            </>
+          ) : (
+            <ActivityIndicator color={colors.action} accessibilityLabel="Chargement" />
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Header title={title} left={<BackButton />} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 16 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={photoUri ? 'Changer la photo' : 'Ajouter une photo'}
+          onPress={() => void pickPhoto()}
+          style={{ height: 130, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.soft }}>
+          {photoUri ? (
+            <Image source={{ uri: photoUri }} style={{ width: '100%', height: '100%' }} alt="" />
+          ) : (
+            <>
+              <Icon name="plus" color={colors.action} />
+              <Txt variant="strong" color="action">
+                Ajouter une photo
+              </Txt>
+            </>
+          )}
+        </Pressable>
+        <Field label="Nom" value={name} onChangeText={setName} maxLength={120} />
+        <Servings value={servings} onChange={setServings} detail="Quantités prévues par la recette" />
+        <Field label="Durée en minutes (facultatif)" value={duration} onChangeText={setDuration} inputMode="numeric" maxLength={4} />
+        <Field label="Lien de la recette en ligne (facultatif)" value={sourceUrl} onChangeText={setSourceUrl} inputMode="url" autoCapitalize="none" autoCorrect={false} placeholder="https://" maxLength={2000} />
+
+        <View style={{ gap: 8 }}>
+          <Txt variant="section" accessibilityRole="header">
+            Ingrédients
+          </Txt>
+          {rows.map((row, index) => {
+            const suggestions = open?.key === row.key && open.choice === 'name' ? suggestIngredients(row.name, known) : [];
+            return (
+              <View key={row.key} style={{ gap: 6 }}>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Input
+                    label={`Ingrédient ${index + 1}`}
+                    placeholder="Ingrédient"
+                    value={row.name}
+                    onChangeText={(value) => {
+                      change(row.key, { name: value });
+                      setOpen({ key: row.key, choice: 'name' });
+                    }}
+                    onFocus={() => setOpen({ key: row.key, choice: 'name' })}
+                    autoComplete="off"
+                    maxLength={80}
+                    style={{ flex: 1 }}
+                  />
+                  <Input
+                    label={`Quantité ${index + 1}`}
+                    placeholder="Qté"
+                    value={row.quantity}
+                    onChangeText={(value) => change(row.key, { quantity: value })}
+                    onFocus={() => setOpen(null)}
+                    inputMode="decimal"
+                    maxLength={9}
+                    style={{ width: 66, paddingHorizontal: 10 }}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Unité ${index + 1} : ${units[row.unit]}`}
+                    onPress={() => setOpen(open?.key === row.key && open.choice === 'unit' ? null : { key: row.key, choice: 'unit' })}
+                    style={{ width: 62, minHeight: 50, borderRadius: 14, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}>
+                    <Txt>{units[row.unit]}</Txt>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Retirer l'ingrédient ${index + 1}`}
+                    onPress={() => setRows((current) => current.filter((item) => item.key !== row.key))}
+                    style={{ width: 44, marginRight: -8, minHeight: 50, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name="close" size={20} color={colors.secondary} />
+                  </Pressable>
+                </View>
+                {suggestions.length > 0 && (
+                  <Choices
+                    items={suggestions.map((item) => ({ label: item.name, value: item }))}
+                    onChoose={(item) => {
+                      // The usual unit, unless a quantity was already typed with another one.
+                      change(row.key, row.quantity ? { name: item.name } : item);
+                      setOpen(null);
+                    }}
+                  />
+                )}
+                {open?.key === row.key && open.choice === 'unit' && (
+                  <Choices
+                    items={(Object.keys(units) as Unit[]).map((unit) => ({ label: units[unit], value: unit }))}
+                    onChoose={(unit) => {
+                      change(row.key, { unit });
+                      setOpen(null);
+                    }}
+                  />
+                )}
+              </View>
+            );
+          })}
+          <Button kind="plain" label="Ajouter un ingrédient" disabled={rows.length >= 60} onPress={() => setRows((current) => [...current, { key: nextKey.current++, name: '', quantity: '', unit: 'g' }])} />
+        </View>
+
+        {id &&
+          (deleting ? (
+            <Card>
+              <Txt variant="strong">Supprimer cette recette ?</Txt>
+              <Txt color="secondary">Elle disparaîtra pour tout le foyer.</Txt>
+              <Button label="Supprimer" busy={busy === 'delete'} disabled={!!busy} onPress={() => void remove()} />
+              <Button kind="soft" label="Garder" disabled={!!busy} onPress={() => setDeleting(false)} />
+            </Card>
+          ) : (
+            <Button kind="plain" label="Supprimer la recette" onPress={() => setDeleting(true)} />
+          ))}
+      </ScrollView>
+      <BottomBar>
+        <View style={{ gap: 10 }}>
+          {!!invalid && (
+            <Txt variant="strong" accessibilityRole="alert">
+              {invalid}
+            </Txt>
+          )}
+          <ErrorText error={error} />
+          <Button label="Enregistrer la recette" busy={busy === 'save'} disabled={!!busy} onPress={() => void save()} />
+        </View>
+      </BottomBar>
+    </View>
+  );
+}
+
+function Choices<T>({ items, onChoose }: { items: { label: string; value: T }[]; onChoose: (value: T) => void }) {
+  const colors = useColors();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {items.map(({ label, value }) => (
+        <Pressable
+          key={label}
+          accessibilityRole="button"
+          onPress={() => onChoose(value)}
+          style={{ minHeight: 44, minWidth: 44, borderRadius: 14, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}>
+          <Txt variant="strong">{label}</Txt>
+        </Pressable>
+      ))}
+    </View>
+  );
+}

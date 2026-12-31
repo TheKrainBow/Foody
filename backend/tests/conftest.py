@@ -26,7 +26,7 @@ class FakePlanit:
     """Planit's internal API: one account, and `down` / `deleted` switches."""
 
     user = {"id": "usr_1", "email": "camille@example.com", "username": "camille", "displayName": "Camille"}
-    leo = {"id": "usr_2", "email": "leo@example.com", "username": "leo", "displayName": "Léo"}
+    leo = {"id": "usr_2", "email": "leo@example.com", "username": "leo", "displayName": "Léo", "avatarUrl": "https://planit.test/leo.jpg"}
     zoe = {"id": "usr_3", "email": "zoe@example.com", "username": "zoe", "displayName": "Zoé"}
     # Camille and Léo are friends; nobody is Zoé's friend.
     friends = {"usr_1": [leo], "usr_2": [user], "usr_3": []}
@@ -72,6 +72,18 @@ def client(fake_planit):
     with engine.begin() as connection:
         connection.execute(text("TRUNCATE users, households CASCADE"))
     return new_client()
+
+
+@pytest.fixture
+def people(client):
+    """Camille, Léo and Zoé, signed in."""
+    clients = []
+    for name in ("camille", "leo", "zoe"):
+        person = new_client()
+        login = {"email": f"{name}@example.com", "password": "right-password"}
+        assert person.post("/api/v1/auth/login", json=login).status_code == 200
+        clients.append(person)
+    return clients
 
 
 def new_client() -> TestClient:

@@ -6,7 +6,7 @@ from typing import Annotated, Iterator
 
 from fastapi import Depends
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, UniqueConstraint, create_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine)
@@ -34,6 +34,7 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String)
     username: Mapped[str] = mapped_column(String)
     display_name: Mapped[str] = mapped_column(String)
+    avatar_url: Mapped[str | None] = mapped_column(String)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
@@ -100,10 +101,26 @@ class Recipe(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
     household_id: Mapped[str] = household_fk()
     name: Mapped[str] = mapped_column(String)
-    photo: Mapped[str | None] = mapped_column(String)
     source_url: Mapped[str | None] = mapped_column(String)
     duration_min: Mapped[int | None]
     servings: Mapped[int]
+
+    ingredients: Mapped[list["Ingredient"]] = relationship(
+        order_by="Ingredient.position", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Photo(Base):
+    """A recipe's photo, resized. A new photo gets a new id, so browsers can cache it for good.
+
+    shortcut: kept in the database so that backups and deletions include it; move to files past a few GB.
+    """
+
+    __tablename__ = "photos"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    recipe_id: Mapped[str] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"), unique=True)
+    jpeg: Mapped[bytes]
 
 
 class Ingredient(Base):

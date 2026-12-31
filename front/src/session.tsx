@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { api, ApiError } from '@/api';
 
 export type User = { id: string; email: string | null; username: string; displayName: string };
-export type Person = { id: string; displayName: string };
+export type Person = { id: string; displayName: string; avatarUrl: string | null };
 export type Invitation = { id: string; person: Person };
 /** `members` is empty for someone without a household. */
 export type Home = { members: Person[]; sent: Invitation[]; received: Invitation[] };

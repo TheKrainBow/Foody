@@ -38,7 +38,7 @@ export default function Invite() {
           friends.map((friend) => (
             <Card key={friend.id}>
               <PersonRow
-                name={friend.displayName}
+                person={friend}
                 detail={details[friend.status]}
                 right={
                   friend.status === 'available' && (

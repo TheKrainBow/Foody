@@ -7,14 +7,17 @@ export class ApiError extends Error {
   }
 }
 
-/** Calls the backend on the same origin; the session is an HttpOnly cookie the browser sends itself. */
-export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object): Promise<T> {
+/**
+ * Calls the backend on the same origin; the session is an HttpOnly cookie the browser sends itself.
+ * The body is sent as JSON, except a Blob (photo) which is sent as is.
+ */
+export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: object): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
       method,
-      headers: body && { 'Content-Type': 'application/json' },
-      body: body && JSON.stringify(body),
+      headers: body && !(body instanceof Blob) ? { 'Content-Type': 'application/json' } : undefined,
+      body: body instanceof Blob ? body : body && JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'network');
@@ -22,7 +25,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, bo
   // nginx answers in HTML when it limits requests or when the backend is down.
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const code = response.status === 429 ? 'rate_limited' : (data?.error?.code ?? 'server');
+    const code = data?.error?.code ?? { 413: 'photo_too_big', 429: 'rate_limited' }[response.status] ?? 'server';
     throw new ApiError(response.status, code);
   }
   return data as T;
@@ -40,6 +43,10 @@ const messages: Record<string, string> = {
   already_in_household: 'Cette personne a déjà un foyer.',
   invitation_not_found: "Cette invitation n'existe plus.",
   no_household: "Tu n'as plus de foyer. Relance l'application.",
+  recipe_not_found: "Cette recette n'existe plus.",
+  recipe_in_use: 'Cette recette est prévue dans une semaine : elle ne peut pas être supprimée.',
+  invalid_photo: "Cette photo n'est pas lisible. Choisis-en une autre.",
+  photo_too_big: 'Cette photo est trop lourde (20 Mo au maximum).',
   popup_blocked: 'Le navigateur a bloqué la fenêtre Google. Autorise-la, puis réessaie.',
   domain_not_allowed: "La connexion Google n'est pas encore autorisée pour cette adresse.",
 };

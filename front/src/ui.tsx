@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text, View, type TextProps } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { ActivityIndicator, Image, Pressable, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { errorMessage } from '@/api';
+import type { Person } from '@/session';
 import { text, useColors, type Color } from '@/theme';
 
 export function Txt({
@@ -28,6 +29,11 @@ const icons = {
   recipes: ['M12 7v14', 'M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'],
   swap: ['m16 3 4 4-4 4', 'M20 7H4', 'm8 21-4-4 4-4', 'M4 17h16'],
   back: ['m15 18-6-6 6-6'],
+  plus: ['M5 12h14', 'M12 5v14'],
+  minus: ['M5 12h14'],
+  close: ['M18 6 6 18', 'm6 6 12 12'],
+  search: ['M3 11a8 8 0 1 0 16 0a8 8 0 1 0-16 0', 'm21 21-4.3-4.3'],
+  edit: ['M12 20h9', 'M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z'],
 };
 
 export function Icon({ name, color, size = 24 }: { name: keyof typeof icons; color: string; size?: number }) {
@@ -105,15 +111,78 @@ export function Header({ title, subtitle, left, right }: { title: string; subtit
 
 export function BackButton() {
   const router = useRouter();
+  return <RoundButton icon="back" label="Retour" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />;
+}
+
+export function RoundButton({
+  icon,
+  label,
+  onPress,
+  kind = 'surface',
+  disabled = false,
+}: {
+  icon: keyof typeof icons;
+  label: string;
+  onPress: () => void;
+  kind?: 'surface' | 'soft' | 'action';
+  disabled?: boolean;
+}) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Retour"
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-      style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}>
-      <Icon name="back" color={colors.ink} />
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors[kind], opacity: disabled || pressed ? 0.5 : 1 })}>
+      <Icon name={icon} color={kind === 'action' ? colors.onAction : kind === 'soft' ? colors.action : colors.ink} />
     </Pressable>
+  );
+}
+
+/** Text input in the app's style. The label is read aloud; show it with FieldLabel when the content does not say it. */
+export function Input({ label, style, ...props }: TextInputProps & { label: string }) {
+  const colors = useColors();
+  return (
+    <TextInput
+      placeholderTextColor={colors.secondary}
+      {...props}
+      accessibilityLabel={label}
+      style={[text.body, { minHeight: 50, minWidth: 0, borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, color: colors.ink, backgroundColor: colors.surface }, style]}
+    />
+  );
+}
+
+export function Field(props: TextInputProps & { label: string }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Txt variant="label" color="secondary">
+        {props.label}
+      </Txt>
+      <Input {...props} />
+    </View>
+  );
+}
+
+/** "Pour 4 personnes", with - and +. */
+export function Servings({ value, onChange, detail }: { value: number; onChange: (value: number) => void; detail?: string }) {
+  const colors = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 12, paddingLeft: 14, backgroundColor: colors.surface }}>
+      <View style={{ flex: 1 }}>
+        <Txt variant="strong" accessibilityLiveRegion="polite">
+          Pour {value} {value > 1 ? 'personnes' : 'personne'}
+        </Txt>
+        {detail && (
+          <Txt variant="detail" color="secondary">
+            {detail}
+          </Txt>
+        )}
+      </View>
+      <RoundButton icon="minus" kind="soft" label="Une personne de moins" disabled={value <= 1} onPress={() => onChange(value - 1)} />
+      <RoundButton icon="plus" kind="soft" label="Une personne de plus" disabled={value >= 50} onPress={() => onChange(value + 1)} />
+    </View>
   );
 }
 
@@ -129,23 +198,30 @@ export function Card({ children }: { children: ReactNode }) {
   return <View style={{ borderRadius: 16, padding: 12, gap: 12, backgroundColor: colors.surface }}>{children}</View>;
 }
 
-export function Avatar({ name }: { name: string }) {
+/** Planit profile photo, or the initial without one (or if it does not load). */
+export function Avatar({ person }: { person: Person }) {
   const colors = useColors();
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const url = person.avatarUrl !== failedUrl ? person.avatarUrl : null;
   return (
-    <View style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: colors.background, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
-      <Txt variant="label" color="action">
-        {[...name][0]?.toUpperCase()}
-      </Txt>
+    <View style={{ width: 36, height: 36, borderRadius: 18, overflow: 'hidden', borderWidth: 2, borderColor: colors.background, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
+      {url ? (
+        <Image source={{ uri: url }} onError={() => setFailedUrl(url)} style={{ width: 32, height: 32 }} alt="" />
+      ) : (
+        <Txt variant="label" color="action">
+          {[...person.displayName][0]?.toUpperCase()}
+        </Txt>
+      )}
     </View>
   );
 }
 
-export function PersonRow({ name, detail, right }: { name: string; detail?: string; right?: ReactNode }) {
+export function PersonRow({ person, detail, right }: { person: Person; detail?: string; right?: ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
-      <Avatar name={name} />
+      <Avatar person={person} />
       <View style={{ flex: 1 }}>
-        <Txt variant="strong">{name}</Txt>
+        <Txt variant="strong">{person.displayName}</Txt>
         {detail && (
           <Txt variant="detail" color="secondary">
             {detail}

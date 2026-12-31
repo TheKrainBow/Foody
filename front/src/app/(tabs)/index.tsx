@@ -37,7 +37,7 @@ function Household({ onPress }: { onPress: () => void }) {
     <Pressable accessibilityRole="button" accessibilityLabel="Ouvrir le foyer" onPress={onPress} style={{ flexDirection: 'row', minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'flex-end' }}>
       {home.members.slice(0, 5).map((member, index) => (
         <View key={member.id} style={{ marginLeft: index ? -10 : 0 }}>
-          <Avatar name={member.displayName} />
+          <Avatar person={member} />
         </View>
       ))}
     </Pressable>

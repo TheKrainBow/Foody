@@ -22,13 +22,13 @@ export default function Household() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
         {home.members.map((member) => (
           <Card key={member.id}>
-            <PersonRow name={member.displayName} detail={member.id === user?.id ? 'Toi' : undefined} />
+            <PersonRow person={member} detail={member.id === user?.id ? 'Toi' : undefined} />
           </Card>
         ))}
         {home.sent.map(({ id, person }) => (
           <Card key={id}>
             <PersonRow
-              name={person.displayName}
+              person={person}
               detail="Invitation envoyée"
               right={
                 <Button

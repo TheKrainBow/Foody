@@ -1,22 +1,8 @@
-import pytest
-from conftest import new_client
 from sqlalchemy import text
 
 from app.db import engine
 
 HOME = "/api/v1/household"
-
-
-@pytest.fixture
-def people(client):
-    """Camille, Léo and Zoé, signed in."""
-    clients = []
-    for name in ("camille", "leo", "zoe"):
-        person = new_client()
-        login = {"email": f"{name}@example.com", "password": "right-password"}
-        assert person.post("/api/v1/auth/login", json=login).status_code == 200
-        clients.append(person)
-    return clients
 
 
 def names(home):
@@ -35,7 +21,9 @@ def test_invite_a_friend_who_accepts(people):
     camille, leo, _ = people
     assert names(camille.get(HOME)) == []
     assert names(camille.post(HOME)) == ["Camille"]
-    assert camille.get(f"{HOME}/friends").json() == [{"id": "usr_2", "displayName": "Léo", "status": "available"}]
+    assert camille.get(f"{HOME}/friends").json() == [
+        {"id": "usr_2", "displayName": "Léo", "avatarUrl": "https://planit.test/leo.jpg", "status": "available"}
+    ]
     assert invite(camille, "usr_2").json()["sent"][0]["person"]["displayName"] == "Léo"
     assert invite(camille, "usr_2").status_code == 201  # twice: still one invitation
     assert camille.get(f"{HOME}/friends").json()[0]["status"] == "invited"
@@ -44,6 +32,7 @@ def test_invite_a_friend_who_accepts(people):
     assert [invitation["person"]["displayName"] for invitation in received] == ["Camille"]
     assert names(leo.post(f"{HOME}/invitations/{received[0]['id']}/accept")) == ["Camille", "Léo"]
     assert camille.get(HOME).json()["sent"] == []
+    assert [m["avatarUrl"] for m in camille.get(HOME).json()["members"]] == [None, "https://planit.test/leo.jpg"]
     assert camille.get(f"{HOME}/friends").json()[0]["status"] == "member"
     assert leo.get("/api/v1/auth/me").json()["email"] == "leo@example.com"
 

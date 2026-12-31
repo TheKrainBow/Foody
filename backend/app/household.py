@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentSession
 from app.db import Db, Household, Invitation, Member, User, Week
 from app.errors import api_error
-from app.planit import planit_call, save_user
+from app.planit import avatar_url, planit_call, save_user
 
 router = APIRouter(prefix="/api/v1/household")
 
@@ -36,6 +36,11 @@ HouseholdId = Annotated[str, Depends(current_household_id)]
 class Person(BaseModel):
     id: str
     displayName: str
+    avatarUrl: str | None
+
+
+def _person(user: User) -> Person:
+    return Person(id=user.id, displayName=user.display_name, avatarUrl=user.avatar_url)
 
 
 class InvitationOut(BaseModel):
@@ -66,7 +71,7 @@ def _home(db: Session, user_id: str) -> HomeOut:
         rows = db.execute(
             select(Invitation.id, User).join(User, User.id == person).where(*where).order_by(User.display_name)
         )
-        return [InvitationOut(id=id, person=Person(id=user.id, displayName=user.display_name)) for id, user in rows]
+        return [InvitationOut(id=id, person=_person(user)) for id, user in rows]
 
     members = []
     if member:
@@ -77,7 +82,7 @@ def _home(db: Session, user_id: str) -> HomeOut:
             .order_by(Member.joined_at)
         )
     return HomeOut(
-        members=[Person(id=user.id, displayName=user.display_name) for user in members],
+        members=[_person(user) for user in members],
         sent=invitations(Invitation.user_id, Invitation.household_id == member.household_id) if member else [],
         received=invitations(Invitation.invited_by_id, Invitation.user_id == user_id),
     )
@@ -141,7 +146,10 @@ def friends(user_id: UserId, household_id: HouseholdId, db: Db) -> list[Friend]:
             return "member" if homes[id] == household_id else "taken"
         return "invited" if id in invited else "available"
 
-    return [Friend(id=p["id"], displayName=p["displayName"], status=status(p["id"])) for p in people]
+    return [
+        Friend(id=p["id"], displayName=p["displayName"], avatarUrl=avatar_url(p), status=status(p["id"]))
+        for p in people
+    ]
 
 
 @router.post("/invitations", status_code=201)

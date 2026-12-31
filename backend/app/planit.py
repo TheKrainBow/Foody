@@ -40,9 +40,17 @@ def planit_call(method: str, path: str, json: dict | None = None) -> dict:
     raise api_error(response.status_code, code, str(error.get("message") or ""))
 
 
+def avatar_url(data: dict) -> str | None:
+    """The profile photo, hosted by Planit or Google."""
+    url = data.get("avatarUrl") or ""
+    return url if url.startswith("https://") else None
+
+
 def save_user(db: Session, data: dict) -> User:
     """Local copy of a Planit user. The e-mail is kept when Planit does not give it (someone else's profile)."""
-    user = User(id=data["id"], username=data["username"], display_name=data["displayName"])
+    user = User(
+        id=data["id"], username=data["username"], display_name=data["displayName"], avatar_url=avatar_url(data)
+    )
     if data.get("email"):
         user.email = data["email"]
     return db.merge(user)

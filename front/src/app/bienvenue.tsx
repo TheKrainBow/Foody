@@ -15,7 +15,7 @@ export default function Welcome() {
       <View style={{ paddingHorizontal: 16, paddingBottom: 24, gap: 12 }}>
         {home.received.map(({ id, person }) => (
           <Card key={id}>
-            <PersonRow name={person.displayName} detail="T'invite à rejoindre son foyer" />
+            <PersonRow person={person} detail="T'invite à rejoindre son foyer" />
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
                 <Button kind="soft" label="Refuser" busy={busy === `no-${id}`} disabled={!!busy} onPress={() => run(`no-${id}`, () => api<Home>('DELETE', `/household/invitations/${id}`))} />

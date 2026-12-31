@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, TextInput, View, type TextInputProps } from 'react-native';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { api, errorMessage } from '@/api';
 import { googleIdToken } from '@/google';
 import { useSession } from '@/session';
-import { text, useColors } from '@/theme';
-import { Button, Txt } from '@/ui';
+import { Button, Field, Txt } from '@/ui';
 
 export default function SignIn() {
   const { reload } = useSession();
@@ -101,22 +100,6 @@ export default function SignIn() {
         </Txt>
       </Pressable>
     </ScrollView>
-  );
-}
-
-function Field({ label, ...props }: TextInputProps & { label: string }) {
-  const colors = useColors();
-  return (
-    <View style={{ gap: 6 }}>
-      <Txt variant="label" color="secondary">
-        {label}
-      </Txt>
-      <TextInput
-        {...props}
-        accessibilityLabel={label}
-        style={[text.body, { minHeight: 50, borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, color: colors.ink, backgroundColor: colors.surface }]}
-      />
-    </View>
   );
 }
 

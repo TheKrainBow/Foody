@@ -5,7 +5,7 @@
 
 **Stack**: front in React Native with Expo and TypeScript, used as a web app for now. Backend in Python (FastAPI, SQLAlchemy, Alembic) with PostgreSQL 16, same as TDAH. nginx, Docker Compose.
 
-**Status**: steps 1 and 2 of the development order are done. Semaine still shows sample data from `front/src/sample.ts`; recipes, weeks and the usual schedule have tables but no API yet. Next: step 3.
+**Status**: steps 1 to 3 of the development order are done. Semaine still shows sample data from `front/src/sample.ts`; weeks and the usual schedule have tables but no API yet. Next: step 4.
 
 User flow:
 1. Add a recipe from a link (web, TikTok, Instagram) or by hand, with its ingredients and the number of people it serves.
@@ -15,8 +15,8 @@ User flow:
 5. Validate to get the week's shopping list.
 
 ## Architecture
-- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user, `public/` index.html, manifest, icons.
-- `backend/`: FastAPI. `app/auth.py` sign-in and sessions, `app/household.py` household and invitations, `app/planit.py` Planit's internal API, `app/shopping.py` shopping computation (pure), `app/db.py` tables, `alembic/versions/` migrations, `tests/`.
+- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user and household, `src/recipes.ts` recipe types, formats and ingredient suggestions (tested), `public/` index.html, manifest, icons.
+- `backend/`: FastAPI. `app/auth.py` sign-in and sessions, `app/household.py` household and invitations, `app/planit.py` Planit's internal API, `app/recipes.py` recipes and their photos, `app/shopping.py` shopping computation (pure), `app/db.py` tables, `alembic/versions/` migrations, `tests/`.
 - `deploy/nginx/`: image serving the web build and proxying `/api`; limits sign-in attempts per IP.
 - `docs/mockups/foody-dossier-dev/SPEC.md` (French): colours, fonts, dimensions, role of each screen. Read it before coding.
 - `docs/mockups/foody-dossier-dev/ecrans/{clair,sombre}/`: the 11 screens in light and dark. Open a screen's image before building it. This is the visual reference; no need to go through Figma.
@@ -96,11 +96,11 @@ At the end of each step, show the result to Mathieu and wait for feedback before
 ## Commands
 - Run and deploy: `make up` (builds and restarts **the live app**), `make down`, `make logs`
 - Tests: `make test` (backend, isolated database)
-- Front type check: `make check` (needs Node 26 through nvm and `npm ci` in `front/`)
+- Front type check and tests: `make check` (needs Node 26 through nvm and `npm ci` in `front/`)
 - Migrations: applied by `make up`; new one: add a file to `backend/alembic/versions/`. The tests check that models and migrations agree.
 
 ## Gotchas
-- Ingredients are summed when their names match, regardless of case and spaces only: "Oignon" and "Oignons" make two lines ("pâte" and "pâtes" must). Suggest existing names when entering a recipe (step 3).
+- Ingredients are summed when their names match, regardless of case and spaces only: "Oignon" and "Oignons" make two lines ("pâte" and "pâtes" must). The recipe form suggests existing names to avoid it.
 - Backups: `backups/postgres/`, one dump a day, 14 days, on the same disk as the database.
 - The app is used as a web app: every library must work on web as well as on native.
 - `PLANIT_INTERNAL_API_KEY` goes in Foody's `.env` (gitignored), put there by Mathieu. Never commit or print it.
@@ -110,7 +110,11 @@ At the end of each step, show the result to Mathieu and wait for feedback before
 - Recipe links are fetched by the backend (step 7): the URL comes from the user, so refuse private and internal addresses (SSRF), limit size and time.
 - What can be retrieved from a TikTok or Instagram link is unverified: test it before committing to a solution.
 - Web link import: look for structured recipe data first (schema.org `Recipe`). A failed import must never block adding a recipe; the "Vérifier la recette" screen always allows completing by hand.
-- Not in the mockups, to settle with Mathieu when reached: preparation steps, entering a recipe's duration (screen 11), how an ingredient gets its aisle, which meal "Ajouter à ma semaine" (screen 06) targets, what happens to ticked items when a validated week changes.
+- Decided by Mathieu for recipes: no preparation steps in the app, they are read on the recipe's web page (`sourceUrl`); ingredients without a quantity (salt, pepper) are not entered; ingredient names already used are suggested while typing.
+- Not in the mockups, to settle with Mathieu when reached: how an ingredient gets its aisle, which meal "Ajouter à ma semaine" (screen 06, button not built yet) targets, what happens to ticked items when a validated week changes.
+- "Ajouter une recette" opens the form directly; screen 10 (paste a link) comes with the import, step 7.
+- Recipe photos are stored in the database (`photos`), resized to 1200 px, so the dumps include them.
+- Profile photos: `avatarUrl` from Planit (hosted by Planit or Google), copied to `users.avatar_url` when the user opens Foody or is invited.
 
 ## Ecosystem
 `planit`: Plan-it (account provider) and TDAH (chores), which uses the same sign-in. Foody only talks to Plan-it.
