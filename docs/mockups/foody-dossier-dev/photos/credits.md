@@ -1,0 +1,13 @@
+# Crédits photos (Unsplash, licence gratuite)
+- quiche : Samuel Agyeman-Duah
+- lentilles : Joanna Stołowicz
+- omelette : Amin Zabardast
+- curry : Dragne Marius
+- crepes : Gennady Zakharin
+- lasagnes : Cosmin Ursea
+- soupe : Rob Wingate
+- rizsaute : Christopher Alvarenga
+- pates : Mohamed Jamil Latrach
+- saladeriz : Jo Sonn
+- croque : Griffin Wooldridge
+- poulet : Anto Meneghini
