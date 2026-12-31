@@ -1,12 +1,13 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Image, Linking, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '@/api';
+import { RecipePhoto } from '@/RecipeCard';
 import { formatDuration, formatQuantity, type Recipe } from '@/recipes';
 import { useColors } from '@/theme';
-import { BackButton, BottomBar, Button, ErrorText, Icon, RoundButton, Servings, Txt } from '@/ui';
+import { BackButton, BottomBar, Button, ErrorText, RoundButton, Servings, Txt } from '@/ui';
 
 export default function RecipeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -29,8 +30,8 @@ export default function RecipeScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView>
-        <View style={{ height: 300, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}>
-          {recipe?.photoUrl ? <Image source={{ uri: recipe.photoUrl }} style={{ width: '100%', height: '100%' }} alt="" /> : <Icon name="recipes" size={64} color={colors.action} />}
+        <View style={{ height: 300 }}>
+          <RecipePhoto url={recipe?.photoUrl ?? null} iconSize={64} />
         </View>
         <View style={{ padding: 16, gap: 16 }}>
           <ErrorText error={error} />
@@ -65,9 +66,12 @@ export default function RecipeScreen() {
         <BackButton />
         {recipe && <RoundButton icon="edit" label="Modifier la recette" onPress={() => router.push({ pathname: '/recette/edition', params: { id } })} />}
       </View>
-      {recipe?.sourceUrl && (
+      {recipe && (
         <BottomBar>
-          <Button label="Voir la recette en ligne" onPress={() => void Linking.openURL(recipe.sourceUrl!)} />
+          <View style={{ gap: 10 }}>
+            {recipe.sourceUrl && <Button kind="soft" label="Voir la recette en ligne" onPress={() => void Linking.openURL(recipe.sourceUrl!)} />}
+            <Button label="Ajouter à ma semaine" onPress={() => router.push({ pathname: '/planifier', params: { recipe: id } })} />
+          </View>
         </BottomBar>
       )}
     </View>

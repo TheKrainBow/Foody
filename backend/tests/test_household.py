@@ -1,10 +1,7 @@
-import pytest
+from conftest import HOME
 from sqlalchemy import text
 
 from app.db import engine
-
-HOME = "/api/v1/household"
-
 
 def names(home):
     return [member["displayName"] for member in home.json()["members"]]
@@ -91,16 +88,6 @@ def test_last_member_leaving_deletes_the_household_only_then(people):
     assert (count("recipes"), count("eaters")) == (1, 1)
     leo.post(f"{HOME}/leave")
     assert [count(t) for t in ("households", "recipes", "weeks", "dishes", "eaters")] == [0] * 5
-
-
-@pytest.fixture
-def couple(people):
-    """Camille and Léo in one household, Zoé alone in hers."""
-    camille, leo, zoe = people
-    camille.post(HOME)
-    leo.post(f"{HOME}/invitations/{invite(camille, 'usr_2').json()['sent'][0]['id']}/accept")
-    zoe.post(HOME)
-    return people
 
 
 def test_usual_week_is_editable_by_the_household_only(couple):

@@ -263,7 +263,7 @@ export default function RecipeForm() {
           (deleting ? (
             <Card>
               <Txt variant="strong">Supprimer cette recette ?</Txt>
-              <Txt color="secondary">Elle disparaîtra pour tout le foyer.</Txt>
+              <Txt color="secondary">Elle disparaîtra pour tout le foyer, y compris des semaines passées.</Txt>
               <Button label="Supprimer" busy={busy === 'delete'} disabled={!!busy} onPress={() => void remove()} />
               <Button kind="soft" label="Garder" disabled={!!busy} onPress={() => setDeleting(false)} />
             </Card>

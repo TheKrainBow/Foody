@@ -7,6 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 import { errorMessage } from '@/api';
 import type { Person } from '@/session';
 import { text, useColors, type Color } from '@/theme';
+import { addDays, mondayOf, today, weekLabel } from '@/week';
 
 export function Txt({
   variant = 'body',
@@ -33,6 +34,7 @@ const icons = {
   plus: ['M5 12h14', 'M12 5v14'],
   minus: ['M5 12h14'],
   close: ['M18 6 6 18', 'm6 6 12 12'],
+  check: ['M20 6 9 17l-5-5'],
   search: ['M3 11a8 8 0 1 0 16 0a8 8 0 1 0-16 0', 'm21 21-4.3-4.3'],
   edit: ['M12 20h9', 'M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z'],
 };
@@ -152,6 +154,33 @@ export function Input({ label, style, ...props }: TextInputProps & { label: stri
       accessibilityLabel={label}
       style={[text.body, { minHeight: 50, minWidth: 0, borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, color: colors.ink, backgroundColor: colors.surface }, style]}
     />
+  );
+}
+
+export function SearchInput({ value, onChangeText }: { value: string; onChangeText: (value: string) => void }) {
+  const colors = useColors();
+  return (
+    <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+      <Input label="Chercher dans mes recettes" placeholder="Chercher dans mes recettes" value={value} onChangeText={onChangeText} style={{ paddingLeft: 44 }} />
+      <View style={{ position: 'absolute', left: 28, top: 14, pointerEvents: 'none' }}>
+        <Icon name="search" size={22} color={colors.secondary} />
+      </View>
+    </View>
+  );
+}
+
+/** Previous and next week, around the name of the one shown. */
+export function WeekPicker({ start, first, onChange }: { start: string; first?: string; onChange: (start: string) => void }) {
+  const names: Record<string, string> = { '-7': 'Semaine dernière', '0': 'Cette semaine', '7': 'Semaine prochaine' };
+  const name = Object.keys(names).find((offset) => addDays(mondayOf(today()), Number(offset)) === start);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}>
+      <RoundButton icon="back" label="Semaine précédente" disabled={!!first && start <= first} onPress={() => onChange(addDays(start, -7))} />
+      <Txt variant="strong" style={{ flex: 1, textAlign: 'center' }} accessibilityLiveRegion="polite">
+        {name ? names[name] : weekLabel(start)}
+      </Txt>
+      <RoundButton icon="forward" label="Semaine suivante" onPress={() => onChange(addDays(start, 7))} />
+    </View>
   );
 }
 

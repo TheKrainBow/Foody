@@ -5,7 +5,7 @@
 
 **Stack**: front in React Native with Expo and TypeScript, used as a web app for now. Backend in Python (FastAPI, SQLAlchemy, Alembic) with PostgreSQL 16, same as TDAH. nginx, Docker Compose.
 
-**Status**: steps 1 to 4 of the development order are done. Semaine still shows sample data from `front/src/sample.ts`; weeks have tables but no API yet. Next: step 5.
+**Status**: steps 1 to 5 of the development order are done. Courses is still a placeholder: "Valider et faire la liste" only opens it. Next: step 6.
 
 User flow:
 1. Add a recipe from a link (web, TikTok, Instagram) or by hand, with its ingredients and the number of people it serves.
@@ -15,8 +15,8 @@ User flow:
 5. Validate to get the week's shopping list.
 
 ## Architecture
-- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user and household, `src/recipes.ts` recipe types, formats and ingredient suggestions (tested), `src/schedule.ts` usual week (tested), `public/` index.html, manifest, icons.
-- `backend/`: FastAPI. `app/auth.py` sign-in and sessions, `app/household.py` household and invitations, `app/planit.py` Planit's internal API, `app/recipes.py` recipes and their photos, `app/shopping.py` shopping computation (pure), `app/db.py` tables, `alembic/versions/` migrations, `tests/`.
+- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user and household, `src/recipes.ts` recipe types, formats and ingredient suggestions (tested), `src/schedule.ts` usual week (tested), `src/week.ts` planned weeks: dates and labels (tested), `src/useLoad.ts` loads a screen's data when it is shown, `public/` index.html, manifest, icons.
+- `backend/`: FastAPI. `app/auth.py` sign-in and sessions, `app/household.py` household and invitations, `app/planit.py` Planit's internal API, `app/recipes.py` recipes and their photos, `app/weeks.py` planned weeks, `app/planning.py` distribution (pure), `app/shopping.py` shopping computation (pure, not used by the API yet), `app/db.py` tables, `alembic/versions/` migrations, `tests/`.
 - `deploy/nginx/`: image serving the web build and proxying `/api`; limits sign-in attempts per IP.
 - `docs/mockups/foody-dossier-dev/SPEC.md` (French): colours, fonts, dimensions, role of each screen. Read it before coding.
 - `docs/mockups/foody-dossier-dev/ecrans/{clair,sombre}/`: the 11 screens in light and dark. Open a screen's image before building it. This is the visual reference; no need to go through Figma.
@@ -67,10 +67,14 @@ The shopping list is computed from `WeekPlan`. Only ticked items and items added
 - An absent person is not counted. Their schedule repeats every week (e.g. "Mathieu eats out on Tuesday lunch").
 - Changing a meal in Semaine only changes that week, never the usual schedule.
 - One meal can hold several dishes, each with its own eaters.
+- Distribution (decided): the ticked recipes alternate, never completed with others; the app warns under 4 ticked. A meal where everyone is out stays empty.
+- Distributing again asks for confirmation. It replaces the meals from today on; past days are kept.
+- "Ajouter à ma semaine" (decided) asks for a day and midi or soir, and replaces the dish of everyone.
+- Changing a usual week does not alter weeks already planned. "Today" is the date in Europe/Paris.
+- A recipe planned today or later cannot be deleted. Deleting it removes it from past weeks.
 
 ### Defaults not validated by Mathieu yet
 Apply them, keep them easy to change, and mention them when you run into them.
-- Too few recipes ticked: complete with other recipes of the collection.
 - Compatible units are converted before summing (g and kg; ml, cl and l). Otherwise, two separate lines.
 - Pieces are rounded up, once, on the week's total.
 - One person counts as one full share, adult or child.
@@ -111,7 +115,7 @@ At the end of each step, show the result to Mathieu and wait for feedback before
 - What can be retrieved from a TikTok or Instagram link is unverified: test it before committing to a solution.
 - Web link import: look for structured recipe data first (schema.org `Recipe`). A failed import must never block adding a recipe; the "Vérifier la recette" screen always allows completing by hand.
 - Decided by Mathieu for recipes: no preparation steps in the app, they are read on the recipe's web page (`sourceUrl`); ingredients without a quantity (salt, pepper) are not entered; ingredient names already used are suggested while typing.
-- Not in the mockups, to settle with Mathieu when reached: how an ingredient gets its aisle, which meal "Ajouter à ma semaine" (screen 06, button not built yet) targets, what happens to ticked items when a validated week changes.
+- Not in the mockups, to settle with Mathieu when reached: how an ingredient gets its aisle, what happens to ticked items when a validated week changes.
 - "Ajouter une recette" opens the form directly; screen 10 (paste a link) comes with the import, step 7.
 - Recipe photos are stored in the database (`photos`), resized to 1200 px, so the dumps include them.
 - Profile photos: `avatarUrl` from Planit (hosted by Planit or Google), copied to `users.avatar_url` when the user opens Foody or is invited.

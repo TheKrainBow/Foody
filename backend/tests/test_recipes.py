@@ -106,9 +106,12 @@ def test_a_planned_recipe_cannot_be_deleted(people):
             text(
                 """
                 INSERT INTO weeks (id, household_id, start, validated) SELECT 'w', id, '2027-01-04', false FROM households;
-                INSERT INTO dishes (id, week_id, day, slot, recipe_id) SELECT 'd', 'w', '2027-01-04', 'midi', id FROM recipes;
+                INSERT INTO dishes (id, week_id, day, slot, recipe_id) SELECT 'd', 'w', '2027-01-06', 'midi', id FROM recipes;
                 """
             )
         )
     response = camille.delete(f"{RECIPES}/{recipe['id']}")
     assert response.status_code == 409 and response.json()["error"]["code"] == "recipe_in_use"
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE dishes SET day = '2027-01-05'"))  # yesterday
+    assert camille.delete(f"{RECIPES}/{recipe['id']}").status_code == 204

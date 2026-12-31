@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app import planning
 from app.db import Db, Dish, Ingredient, Photo, Recipe
 from app.errors import api_error
 from app.household import HouseholdId
@@ -55,6 +56,10 @@ class RecipeOut(BaseModel):
     ingredients: list[IngredientOut]
 
 
+def photo_url(photo_id: str | None) -> str | None:
+    return f"/api/v1/recipes/photos/{photo_id}" if photo_id else None
+
+
 def _out(recipe: Recipe, photo_id: str | None) -> RecipeOut:
     return RecipeOut(
         id=recipe.id,
@@ -62,7 +67,7 @@ def _out(recipe: Recipe, photo_id: str | None) -> RecipeOut:
         servings=recipe.servings,
         durationMin=recipe.duration_min,
         sourceUrl=recipe.source_url,
-        photoUrl=f"/api/v1/recipes/photos/{photo_id}" if photo_id else None,
+        photoUrl=photo_url(photo_id),
         ingredients=[IngredientOut(name=i.name, quantity=float(i.quantity), unit=i.unit) for i in recipe.ingredients],
     )
 
@@ -140,8 +145,9 @@ def update(payload: RecipeIn, recipe: HouseholdRecipe, db: Db) -> RecipeOut:
 
 @router.delete("/{recipe_id}", status_code=204)
 def remove(recipe: HouseholdRecipe, db: Db) -> None:
-    if db.scalar(select(Dish.id).where(Dish.recipe_id == recipe.id).limit(1)):
-        raise api_error(409, "recipe_in_use", "This recipe is planned in a week")
+    if db.scalar(select(Dish.id).where(Dish.recipe_id == recipe.id, Dish.day >= planning.today()).limit(1)):
+        raise api_error(409, "recipe_in_use", "This recipe is planned for a coming meal")
+    db.execute(delete(Dish).where(Dish.recipe_id == recipe.id))  # past meals
     db.delete(recipe)
     db.commit()
 

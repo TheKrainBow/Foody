@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import httpx
 import pytest
@@ -7,7 +8,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app import planit
+from app import planit, planning
 from app.db import engine
 from app.main import app
 
@@ -84,6 +85,26 @@ def people(client):
         assert person.post("/api/v1/auth/login", json=login).status_code == 200
         clients.append(person)
     return clients
+
+
+@pytest.fixture(autouse=True)
+def wednesday(monkeypatch):
+    """Today is Wednesday 6 January 2027, in the week of Monday 4."""
+    monkeypatch.setattr(planning, "today", lambda: date(2027, 1, 6))
+
+
+HOME = "/api/v1/household"
+
+
+@pytest.fixture
+def couple(people):
+    """Camille and Léo in one household, Zoé alone in hers."""
+    camille, leo, zoe = people
+    camille.post(HOME)
+    invitation = camille.post(f"{HOME}/invitations", json={"userId": "usr_2"}).json()["sent"][0]["id"]
+    leo.post(f"{HOME}/invitations/{invitation}/accept")
+    zoe.post(HOME)
+    return people
 
 
 def new_client() -> TestClient:

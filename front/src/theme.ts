@@ -12,6 +12,7 @@ const light = {
   soft: '#E6DCF5',
   lunch: '#FFD651',
   onLunch: '#24163A',
+  veil: '#24163A',
 };
 const dark: typeof light = {
   ink: '#F3EEFA',
@@ -24,6 +25,7 @@ const dark: typeof light = {
   soft: '#3D2C57',
   lunch: '#FFD651',
   onLunch: '#24163A',
+  veil: '#000000',
 };
 
 export type Color = keyof typeof light;

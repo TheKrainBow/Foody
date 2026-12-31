@@ -140,8 +140,8 @@ def create(user_id: UserId, db: Db) -> HomeOut:
 @router.post("/leave")
 def leave(user_id: UserId, household_id: HouseholdId, db: Db) -> HomeOut:
     """The last member to leave deletes the household and everything in it."""
-    household = _lock(db, household_id, user_id)
-    db.delete(_member(db, household_id, user_id))
+    household = lock_household(db, household_id, user_id)
+    db.delete(household_member(db, household_id, user_id))
     db.flush()
     if not db.scalar(select(func.count()).select_from(Member).where(Member.household_id == household_id)):
         # Weeks first: their dishes hold on to the recipes.
@@ -151,27 +151,27 @@ def leave(user_id: UserId, household_id: HouseholdId, db: Db) -> HomeOut:
     return _home(db, user_id)
 
 
-def _member(db: Session, household_id: str, user_id: str) -> Member:
+def household_member(db: Session, household_id: str, user_id: str) -> Member:
     member = db.get(Member, user_id, populate_existing=True)
     if member is None or member.household_id != household_id:
         raise api_error(404, "member_not_found", "Not a member of this household")
     return member
 
 
-def _lock(db: Session, household_id: str, user_id: str) -> Household:
+def lock_household(db: Session, household_id: str, user_id: str) -> Household:
     """One change of members at a time. The caller may have been removed while waiting."""
     household = db.get(Household, household_id, with_for_update=True)
     if household is None:
         raise api_error(404, "no_household", "Create or join a household first")
-    _member(db, household_id, user_id)
+    household_member(db, household_id, user_id)
     return household
 
 
 @router.put("/members/{member_id}/away")
 def set_away(member_id: str, payload: list[AwayMeal], user_id: UserId, household_id: HouseholdId, db: Db) -> HomeOut:
     """Usual week of a member, editable by the whole household."""
-    _lock(db, household_id, user_id)
-    _member(db, household_id, member_id)
+    lock_household(db, household_id, user_id)
+    household_member(db, household_id, member_id)
     db.execute(delete(Away).where(Away.user_id == member_id))
     db.add_all(Away(user_id=member_id, weekday=day, slot=slot) for day, slot in {(m.weekday, m.slot) for m in payload})
     db.commit()
@@ -183,8 +183,8 @@ def remove_member(member_id: str, user_id: UserId, household_id: HouseholdId, db
     """Any member can remove another one. To go oneself: leave."""
     if member_id == user_id:
         raise api_error(400, "use_leave", "Leave the household instead")
-    _lock(db, household_id, user_id)
-    db.delete(_member(db, household_id, member_id))
+    lock_household(db, household_id, user_id)
+    db.delete(household_member(db, household_id, member_id))
     db.commit()
     return _home(db, user_id)
 
