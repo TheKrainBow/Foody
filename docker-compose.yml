@@ -44,6 +44,22 @@ services:
       timeout: 5s
       retries: 5
 
+  # Daily dumps in ./backups/postgres, kept 14 days.
+  db-backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: foody
+      POSTGRES_USER: foody
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-foody}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backups/postgres:/backups/postgres
+      - ./scripts/postgres_backup.sh:/usr/local/bin/postgres_backup.sh:ro
+    command: ["sh", "/usr/local/bin/postgres_backup.sh"]
+
   # nginx: the web front and /api, on the same origin.
   web:
     build:

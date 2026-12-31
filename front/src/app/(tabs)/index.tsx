@@ -2,12 +2,12 @@ import { useRouter } from 'expo-router';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import { sampleWeek, type Meal } from '@/sample';
+import { useHome } from '@/session';
 import { useColors } from '@/theme';
-import { Button, Header, Icon, Txt } from '@/ui';
+import { Avatar, BottomBar, Button, Header, Icon, Txt } from '@/ui';
 
 export default function Week() {
   const router = useRouter();
-  const colors = useColors();
   return (
     <View style={{ flex: 1 }}>
       <Header title="Semaine" subtitle={sampleWeek.label} right={<Household onPress={() => router.push('/foyer')} />} />
@@ -24,24 +24,20 @@ export default function Week() {
           </View>
         ))}
       </ScrollView>
-      <View style={{ padding: 10, paddingHorizontal: 16, backgroundColor: colors.surface }}>
+      <BottomBar inTabs>
         <Button label="Valider et faire la liste" onPress={() => router.navigate('/courses')} />
-      </View>
+      </BottomBar>
     </View>
   );
 }
 
 function Household({ onPress }: { onPress: () => void }) {
-  const colors = useColors();
+  const { home } = useHome();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Ouvrir le foyer" onPress={onPress} style={{ flexDirection: 'row', minHeight: 44, alignItems: 'center' }}>
-      {sampleWeek.initials.map((initial, index) => (
-        <View
-          key={initial}
-          style={{ width: 36, height: 36, marginLeft: index ? -10 : 0, borderRadius: 18, borderWidth: 2, borderColor: colors.background, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
-          <Txt variant="label" color="action">
-            {initial}
-          </Txt>
+    <Pressable accessibilityRole="button" accessibilityLabel="Ouvrir le foyer" onPress={onPress} style={{ flexDirection: 'row', minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'flex-end' }}>
+      {home.members.slice(0, 5).map((member, index) => (
+        <View key={member.id} style={{ marginLeft: index ? -10 : 0 }}>
+          <Avatar name={member.displayName} />
         </View>
       ))}
     </Pressable>

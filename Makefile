@@ -1,7 +1,7 @@
 .PHONY: up down logs test check db-shell
 
 up:
-	docker compose up -d --build web
+	docker compose up -d --build web db-backup
 
 down:
 	docker compose down

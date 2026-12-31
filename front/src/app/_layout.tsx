@@ -42,12 +42,17 @@ function Screens() {
       </View>
     );
   }
-  const signedIn = state.user !== null;
+  const signedIn = state.status === 'signedIn';
+  const housed = signedIn && state.home.members.length > 0;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={housed}>
         <Stack.Screen name="(tabs)" options={{ title: 'Foody' }} />
         <Stack.Screen name="foyer" options={{ title: 'Foyer' }} />
+        <Stack.Screen name="inviter" options={{ title: 'Ajouter un membre' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !housed}>
+        <Stack.Screen name="bienvenue" options={{ title: 'Bienvenue' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="connexion" options={{ title: 'Connexion' }} />

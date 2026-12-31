@@ -1,8 +1,10 @@
+import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, View, type TextProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { errorMessage } from '@/api';
 import { text, useColors, type Color } from '@/theme';
 
 export function Txt({
@@ -45,19 +47,23 @@ export function Button({
   busy = false,
   disabled = false,
   icon,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
-  kind?: 'action' | 'soft';
+  /** plain: text only, for secondary actions */
+  kind?: 'action' | 'soft' | 'plain';
   busy?: boolean;
   disabled?: boolean;
   icon?: ReactNode;
+  accessibilityLabel?: string;
 }) {
   const colors = useColors();
-  const foreground = kind === 'action' ? 'onAction' : 'ink';
+  const foreground = kind === 'action' ? 'onAction' : kind === 'soft' ? 'ink' : 'action';
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: disabled || busy, busy }}
       disabled={disabled || busy}
       onPress={onPress}
@@ -69,8 +75,8 @@ export function Button({
         gap: 10,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: colors[kind],
-        opacity: disabled || pressed ? 0.6 : 1,
+        backgroundColor: kind === 'plain' ? undefined : colors[kind],
+        opacity: (disabled && !busy) || pressed ? 0.6 : 1,
       })}>
       {busy ? <ActivityIndicator color={colors[foreground]} /> : icon}
       <Txt variant="strong" color={foreground}>
@@ -95,6 +101,68 @@ export function Header({ title, subtitle, left, right }: { title: string; subtit
       {right}
     </View>
   );
+}
+
+export function BackButton() {
+  const router = useRouter();
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Retour"
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+      style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}>
+      <Icon name="back" color={colors.ink} />
+    </Pressable>
+  );
+}
+
+/** Bar holding the screen's main action. */
+export function BottomBar({ children, inTabs = false }: { children: ReactNode; inTabs?: boolean }) {
+  const colors = useColors();
+  const { bottom } = useSafeAreaInsets();
+  return <View style={{ padding: 10, paddingHorizontal: 16, paddingBottom: 10 + (inTabs ? 0 : bottom), backgroundColor: colors.surface }}>{children}</View>;
+}
+
+export function Card({ children }: { children: ReactNode }) {
+  const colors = useColors();
+  return <View style={{ borderRadius: 16, padding: 12, gap: 12, backgroundColor: colors.surface }}>{children}</View>;
+}
+
+export function Avatar({ name }: { name: string }) {
+  const colors = useColors();
+  return (
+    <View style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: colors.background, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
+      <Txt variant="label" color="action">
+        {[...name][0]?.toUpperCase()}
+      </Txt>
+    </View>
+  );
+}
+
+export function PersonRow({ name, detail, right }: { name: string; detail?: string; right?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
+      <Avatar name={name} />
+      <View style={{ flex: 1 }}>
+        <Txt variant="strong">{name}</Txt>
+        {detail && (
+          <Txt variant="detail" color="secondary">
+            {detail}
+          </Txt>
+        )}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+export function ErrorText({ error }: { error: unknown }) {
+  return error ? (
+    <Txt variant="strong" accessibilityRole="alert">
+      {errorMessage(error)}
+    </Txt>
+  ) : null;
 }
 
 /** Tab whose content comes in a later step. */

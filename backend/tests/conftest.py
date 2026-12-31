@@ -26,6 +26,10 @@ class FakePlanit:
     """Planit's internal API: one account, and `down` / `deleted` switches."""
 
     user = {"id": "usr_1", "email": "camille@example.com", "username": "camille", "displayName": "Camille"}
+    leo = {"id": "usr_2", "email": "leo@example.com", "username": "leo", "displayName": "Léo"}
+    zoe = {"id": "usr_3", "email": "zoe@example.com", "username": "zoe", "displayName": "Zoé"}
+    # Camille and Léo are friends; nobody is Zoé's friend.
+    friends = {"usr_1": [leo], "usr_2": [user], "usr_3": []}
 
     def __init__(self) -> None:
         self.down = self.deleted = self.bad_key = False
@@ -46,7 +50,12 @@ class FakePlanit:
                 return error(409, "username_taken")
             case "/internal/v1/users/usr_1" if self.deleted:
                 return error(404, "user_not_found")
-        return httpx.Response(200, json={"user": self.user})
+        if request.url.path.endswith("/friends"):
+            items = [{k: v for k, v in f.items() if k != "email"} for f in self.friends[request.url.path.split("/")[-2]]]
+            return httpx.Response(200, json={"items": items})
+        people = {p[key]: p for p in (self.user, self.leo, self.zoe) for key in ("id", "email")}
+        asked = body.get("email") or request.url.path.split("/")[-1]
+        return httpx.Response(200, json={"user": people.get(asked, self.user)})
 
 
 @pytest.fixture
@@ -61,6 +70,10 @@ def fake_planit(monkeypatch):
 @pytest.fixture
 def client(fake_planit):
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE users, sessions"))
+        connection.execute(text("TRUNCATE users, households CASCADE"))
+    return new_client()
+
+
+def new_client() -> TestClient:
     # https: the session cookie is Secure.
     return TestClient(app, base_url="https://testserver")

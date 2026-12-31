@@ -8,7 +8,7 @@ export class ApiError extends Error {
 }
 
 /** Calls the backend on the same origin; the session is an HttpOnly cookie the browser sends itself. */
-export async function api<T>(method: 'GET' | 'POST', path: string, body?: object): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
@@ -36,6 +36,10 @@ const messages: Record<string, string> = {
   email_taken: 'Un compte Planit existe déjà avec cet e-mail. Connecte-toi.',
   username_taken: "Ce nom d'utilisateur est déjà pris.",
   invalid_input: 'Vérifie les informations saisies.',
+  not_friends: "Cette personne n'est plus dans tes amis Planit.",
+  already_in_household: 'Cette personne a déjà un foyer.',
+  invitation_not_found: "Cette invitation n'existe plus.",
+  no_household: "Tu n'as plus de foyer. Relance l'application.",
   popup_blocked: 'Le navigateur a bloqué la fenêtre Google. Autorise-la, puis réessaie.',
   domain_not_allowed: "La connexion Google n'est pas encore autorisée pour cette adresse.",
 };

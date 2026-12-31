@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import Db, User, UserSession, utcnow
 from app.errors import api_error
-from app.planit import planit_call
+from app.planit import planit_call, save_user
 
 # "__Host-": the browser only accepts it over HTTPS and never shares it with other subdomains.
 COOKIE = "__Host-foody_session"
@@ -40,7 +40,7 @@ class GoogleRequest(BaseModel):
 
 class UserOut(BaseModel):
     id: str
-    email: str
+    email: str | None
     username: str
     displayName: str
 
@@ -53,12 +53,6 @@ def _out(user: User) -> UserOut:
     return UserOut(id=user.id, email=user.email, username=user.username, displayName=user.display_name)
 
 
-def _save_user(db: Session, data: dict) -> User:
-    return db.merge(
-        User(id=data["id"], email=data["email"], username=data["username"], display_name=data["displayName"])
-    )
-
-
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         COOKIE, token, max_age=int(SESSION_TTL.total_seconds()), path="/", secure=True, httponly=True, samesite="lax"
@@ -66,7 +60,7 @@ def _set_cookie(response: Response, token: str) -> None:
 
 
 def _open_session(db: Session, response: Response, data: dict) -> UserOut:
-    user = _save_user(db, data)
+    user = save_user(db, data)
     db.flush()
     db.execute(delete(UserSession).where(UserSession.expires_at < utcnow()))
     token = secrets.token_urlsafe(32)
@@ -106,7 +100,7 @@ def google(payload: GoogleRequest, response: Response, db: Db) -> UserOut:
 def me(session: CurrentSession, response: Response, db: Db, token: SessionCookie = None) -> UserOut:
     """Called when the app opens: refreshes the profile from Planit and extends the session."""
     try:
-        user = _save_user(db, planit_call("GET", f"/users/{session.user_id}")["user"])
+        user = save_user(db, planit_call("GET", f"/users/{session.user_id}")["user"])
     except HTTPException as error:
         if error.status_code == 404:  # account deleted in Planit
             db.execute(delete(UserSession).where(UserSession.user_id == session.user_id))

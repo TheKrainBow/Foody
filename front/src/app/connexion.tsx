@@ -5,12 +5,12 @@ import Svg, { Path } from 'react-native-svg';
 
 import { api, errorMessage } from '@/api';
 import { googleIdToken } from '@/google';
-import { useSession, type User } from '@/session';
+import { useSession } from '@/session';
 import { text, useColors } from '@/theme';
 import { Button, Txt } from '@/ui';
 
 export default function SignIn() {
-  const { setUser } = useSession();
+  const { reload } = useSession();
   const insets = useSafeAreaInsets();
   const [creating, setCreating] = useState(false);
   const [displayName, setDisplayName] = useState('');
@@ -20,13 +20,12 @@ export default function SignIn() {
   const [busy, setBusy] = useState<'password' | 'google' | null>(null);
   const [error, setError] = useState('');
 
-  const run = async (kind: 'password' | 'google', signIn: () => Promise<User | null>) => {
+  const run = async (kind: 'password' | 'google', signIn: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(kind);
     setError('');
     try {
-      const user = await signIn();
-      if (user) return setUser(user);
+      if (await signIn()) return reload();
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -36,7 +35,7 @@ export default function SignIn() {
   const withGoogle = () =>
     run('google', async () => {
       const idToken = await googleIdToken();
-      return idToken ? api<User>('POST', '/auth/google', { idToken }) : null;
+      return idToken ? api('POST', '/auth/google', { idToken }) : null;
     });
 
   const withPassword = () => {
@@ -50,8 +49,8 @@ export default function SignIn() {
     const credentials = { email: email.trim(), password };
     return run('password', () =>
       creating
-        ? api<User>('POST', '/auth/register', { ...credentials, username: username.trim(), displayName: displayName.trim() })
-        : api<User>('POST', '/auth/login', credentials),
+        ? api('POST', '/auth/register', { ...credentials, username: username.trim(), displayName: displayName.trim() })
+        : api('POST', '/auth/login', credentials),
     );
   };
 

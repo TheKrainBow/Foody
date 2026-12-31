@@ -1,6 +1,7 @@
 .git
 .env
 docs
+backups
 backend
 **/node_modules
 **/.expo

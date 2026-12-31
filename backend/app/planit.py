@@ -4,7 +4,9 @@ import logging
 import os
 
 import httpx
+from sqlalchemy.orm import Session
 
+from app.db import User
 from app.errors import api_error
 
 logger = logging.getLogger("uvicorn.error")
@@ -36,3 +38,11 @@ def planit_call(method: str, path: str, json: dict | None = None) -> dict:
         logger.error("Planit internal API error: %s %s", response.status_code, code)
         raise unavailable
     raise api_error(response.status_code, code, str(error.get("message") or ""))
+
+
+def save_user(db: Session, data: dict) -> User:
+    """Local copy of a Planit user. The e-mail is kept when Planit does not give it (someone else's profile)."""
+    user = User(id=data["id"], username=data["username"], display_name=data["displayName"])
+    if data.get("email"):
+        user.email = data["email"]
+    return db.merge(user)

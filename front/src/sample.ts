@@ -20,7 +20,6 @@ export type Meal = ReturnType<typeof meal>;
 
 export const sampleWeek = {
   label: 'Du 4 au 10 janvier',
-  initials: ['M', 'C', 'L', 'Z'],
   days: [
     { name: 'Lundi 4', lunch: meal('lentilles'), dinner: meal('quiche') },
     { name: 'Mardi 5', lunch: meal('omelette', 'Sans Mathieu, autre plat pour Zoé'), dinner: meal('curry') },
