@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import { api } from '@/api';
 import { knownIngredients, parseQuantity, suggestIngredients, units, type Ingredient, type Recipe, type RecipeInput, type Unit } from '@/recipes';
@@ -30,6 +30,11 @@ export default function RecipeForm() {
   const [newPhoto, setNewPhoto] = useState(false);
   /** The row whose suggestions or units are shown under it. */
   const [open, setOpen] = useState<{ key: number; choice: 'name' | 'unit' } | null>(null);
+  /** The row being typed in: kept at the top, so that its suggestions show above the keyboard. */
+  const [typing, setTyping] = useState<number | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const listTop = useRef(0);
+  const rowTops = useRef(new Map<number, number>());
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [invalid, setInvalid] = useState('');
@@ -54,6 +59,19 @@ export default function RecipeForm() {
 
   const known = knownIngredients(recipes ?? []);
   const change = (key: number, changes: Partial<Row>) => setRows((current) => current.map((row) => (row.key === key ? { ...row, ...changes } : row)));
+
+  const reveal = (key: number | null) => {
+    const top = key === null ? undefined : rowTops.current.get(key);
+    if (top !== undefined) scroll.current?.scrollTo({ y: listTop.current + top - 8, animated: true });
+  };
+
+  // After the room below the list has been added.
+  useEffect(() => reveal(typing), [typing]);
+
+  const leaveIngredients = () => {
+    setTyping(null);
+    setOpen(null);
+  };
 
   const pickPhoto = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] });
@@ -136,7 +154,12 @@ export default function RecipeForm() {
   return (
     <View style={{ flex: 1 }}>
       <Header title={title} left={<BackButton />} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 16 }}>
+      <ScrollView
+        ref={scroll}
+        keyboardShouldPersistTaps="handled"
+        // The height changes when the keyboard opens.
+        onLayout={() => reveal(typing)}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: typing === null ? 24 : 320, gap: 16 }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={photoUri ? 'Changer la photo' : 'Ajouter une photo'}
@@ -153,19 +176,19 @@ export default function RecipeForm() {
             </>
           )}
         </Pressable>
-        <Field label="Nom" value={name} onChangeText={setName} maxLength={120} />
+        <Field label="Nom" onFocus={leaveIngredients} value={name} onChangeText={setName} maxLength={120} />
         <Servings value={servings} onChange={setServings} detail="Quantités prévues par la recette" />
-        <Field label="Durée en minutes (facultatif)" value={duration} onChangeText={setDuration} inputMode="numeric" maxLength={4} />
-        <Field label="Lien de la recette en ligne (facultatif)" value={sourceUrl} onChangeText={setSourceUrl} inputMode="url" autoCapitalize="none" autoCorrect={false} placeholder="https://" maxLength={2000} />
+        <Field label="Durée en minutes (facultatif)" onFocus={leaveIngredients} value={duration} onChangeText={setDuration} inputMode="numeric" maxLength={4} />
+        <Field label="Lien de la recette en ligne (facultatif)" onFocus={leaveIngredients} value={sourceUrl} onChangeText={setSourceUrl} inputMode="url" autoCapitalize="none" autoCorrect={false} placeholder="https://" maxLength={2000} />
 
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: 8 }} onLayout={(event) => (listTop.current = event.nativeEvent.layout.y)}>
           <Txt variant="section" accessibilityRole="header">
             Ingrédients
           </Txt>
           {rows.map((row, index) => {
             const suggestions = open?.key === row.key && open.choice === 'name' ? suggestIngredients(row.name, known) : [];
             return (
-              <View key={row.key} style={{ gap: 6 }}>
+              <View key={row.key} style={{ gap: 6 }} onLayout={(event) => rowTops.current.set(row.key, event.nativeEvent.layout.y)}>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
                   <Input
                     label={`Ingrédient ${index + 1}`}
@@ -175,7 +198,10 @@ export default function RecipeForm() {
                       change(row.key, { name: value });
                       setOpen({ key: row.key, choice: 'name' });
                     }}
-                    onFocus={() => setOpen({ key: row.key, choice: 'name' })}
+                    onFocus={() => {
+                      setOpen({ key: row.key, choice: 'name' });
+                      setTyping(row.key);
+                    }}
                     autoComplete="off"
                     maxLength={80}
                     style={{ flex: 1 }}
@@ -185,7 +211,10 @@ export default function RecipeForm() {
                     placeholder="Qté"
                     value={row.quantity}
                     onChangeText={(value) => change(row.key, { quantity: value })}
-                    onFocus={() => setOpen(null)}
+                    onFocus={() => {
+                      setOpen(null);
+                      setTyping(row.key);
+                    }}
                     inputMode="decimal"
                     maxLength={9}
                     style={{ width: 66, paddingHorizontal: 10 }}

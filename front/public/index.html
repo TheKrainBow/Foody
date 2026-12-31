@@ -2,7 +2,7 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Foody</title>
     <meta name="description" content="Les repas de la semaine et la liste de courses du foyer." />
     <link rel="manifest" href="/manifest.json" />
@@ -23,5 +23,19 @@
   <body>
     <noscript>Foody a besoin de JavaScript pour fonctionner.</noscript>
     <div id="root"></div>
+    <script>
+      // Phone keyboard: iOS lays it over the page. Shrink the app to what stays visible, and keep the field in sight.
+      (function () {
+        var viewport = window.visualViewport;
+        if (!viewport) return;
+        viewport.addEventListener('resize', function () {
+          if (viewport.scale > 1.01) return; // pinch zoom
+          document.getElementById('root').style.height = viewport.height + 'px';
+          window.scrollTo(0, 0);
+          var field = document.activeElement;
+          if (field && field !== document.body) field.scrollIntoView({ block: 'nearest' });
+        });
+      })();
+    </script>
   </body>
 </html>
