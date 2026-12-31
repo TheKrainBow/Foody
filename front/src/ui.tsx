@@ -29,6 +29,7 @@ const icons = {
   recipes: ['M12 7v14', 'M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'],
   swap: ['m16 3 4 4-4 4', 'M20 7H4', 'm8 21-4-4 4-4', 'M4 17h16'],
   back: ['m15 18-6-6 6-6'],
+  forward: ['m9 18 6-6-6-6'],
   plus: ['M5 12h14', 'M12 5v14'],
   minus: ['M5 12h14'],
   close: ['M18 6 6 18', 'm6 6 12 12'],
@@ -204,7 +205,7 @@ export function Avatar({ person }: { person: Person }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = person.avatarUrl !== failedUrl ? person.avatarUrl : null;
   return (
-    <View style={{ width: 36, height: 36, borderRadius: 18, overflow: 'hidden', borderWidth: 2, borderColor: colors.background, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
+    <View aria-hidden style={{ width: 36, height: 36, borderRadius: 18, overflow: 'hidden', borderWidth: 2, borderColor: colors.background, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' }}>
       {url ? (
         <Image source={{ uri: url }} onError={() => setFailedUrl(url)} style={{ width: 32, height: 32 }} alt="" />
       ) : (
@@ -216,12 +217,12 @@ export function Avatar({ person }: { person: Person }) {
   );
 }
 
-export function PersonRow({ person, detail, right }: { person: Person; detail?: string; right?: ReactNode }) {
+export function PersonRow({ person, name = person.displayName, detail, right }: { person: Person; name?: string; detail?: string; right?: ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
       <Avatar person={person} />
       <View style={{ flex: 1 }}>
-        <Txt variant="strong">{person.displayName}</Txt>
+        <Txt variant="strong">{name}</Txt>
         {detail && (
           <Txt variant="detail" color="secondary">
             {detail}

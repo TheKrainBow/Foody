@@ -42,6 +42,7 @@ const messages: Record<string, string> = {
   not_friends: "Cette personne n'est plus dans tes amis Planit.",
   already_in_household: 'Cette personne a déjà un foyer.',
   invitation_not_found: "Cette invitation n'existe plus.",
+  member_not_found: 'Cette personne ne fait plus partie du foyer.',
   no_household: "Tu n'as plus de foyer. Relance l'application.",
   recipe_not_found: "Cette recette n'existe plus.",
   recipe_in_use: 'Cette recette est prévue dans une semaine : elle ne peut pas être supprimée.',

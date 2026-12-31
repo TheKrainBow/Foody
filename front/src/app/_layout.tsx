@@ -49,6 +49,7 @@ function Screens() {
       <Stack.Protected guard={housed}>
         <Stack.Screen name="(tabs)" options={{ title: 'Foody' }} />
         <Stack.Screen name="foyer" options={{ title: 'Foyer' }} />
+        <Stack.Screen name="membre/[id]" options={{ title: 'Semaine type' }} />
         <Stack.Screen name="recette/[id]" options={{ title: 'Recette' }} />
         <Stack.Screen name="recette/edition" options={{ title: 'Modifier la recette' }} />
         <Stack.Screen name="inviter" options={{ title: 'Ajouter un membre' }} />

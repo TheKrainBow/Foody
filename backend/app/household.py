@@ -3,13 +3,13 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import CurrentSession
-from app.db import Db, Household, Invitation, Member, User, Week
+from app.db import Away, Db, Household, Invitation, Member, User, Week
 from app.errors import api_error
 from app.planit import avatar_url, planit_call, save_user
 
@@ -43,6 +43,17 @@ def _person(user: User) -> Person:
     return Person(id=user.id, displayName=user.display_name, avatarUrl=user.avatar_url)
 
 
+class AwayMeal(BaseModel):
+    """A meal usually taken elsewhere, every week."""
+
+    weekday: int = Field(ge=1, le=7)  # 1 = Monday
+    slot: Literal["midi", "soir"]
+
+
+class MemberOut(Person):
+    away: list[AwayMeal]
+
+
 class InvitationOut(BaseModel):
     id: str
     person: Person  # the guest when sent, the host when received
@@ -51,7 +62,7 @@ class InvitationOut(BaseModel):
 class HomeOut(BaseModel):
     """members is empty for someone without a household."""
 
-    members: list[Person]
+    members: list[MemberOut]
     sent: list[InvitationOut]
     received: list[InvitationOut]
 
@@ -73,16 +84,22 @@ def _home(db: Session, user_id: str) -> HomeOut:
         )
         return [InvitationOut(id=id, person=_person(user)) for id, user in rows]
 
-    members = []
+    members: list[User] = []
+    away: dict[str, list[AwayMeal]] = {}
     if member:
         members = db.scalars(
             select(User)
             .join(Member, Member.user_id == User.id)
             .where(Member.household_id == member.household_id)
             .order_by(Member.joined_at)
+        ).all()
+        rows = db.scalars(
+            select(Away).where(Away.user_id.in_([user.id for user in members])).order_by(Away.weekday, Away.slot)
         )
+        for row in rows:
+            away.setdefault(row.user_id, []).append(AwayMeal(weekday=row.weekday, slot=row.slot))
     return HomeOut(
-        members=[_person(user) for user in members],
+        members=[MemberOut(**_person(user).model_dump(), away=away.get(user.id, [])) for user in members],
         sent=invitations(Invitation.user_id, Invitation.household_id == member.household_id) if member else [],
         received=invitations(Invitation.invited_by_id, Invitation.user_id == user_id),
     )
@@ -123,13 +140,51 @@ def create(user_id: UserId, db: Db) -> HomeOut:
 @router.post("/leave")
 def leave(user_id: UserId, household_id: HouseholdId, db: Db) -> HomeOut:
     """The last member to leave deletes the household and everything in it."""
-    household = db.get(Household, household_id, with_for_update=True)  # two members leaving at once
-    db.delete(db.get(Member, user_id))
+    household = _lock(db, household_id, user_id)
+    db.delete(_member(db, household_id, user_id))
     db.flush()
     if not db.scalar(select(func.count()).select_from(Member).where(Member.household_id == household_id)):
         # Weeks first: their dishes hold on to the recipes.
         db.execute(delete(Week).where(Week.household_id == household_id))
         db.delete(household)
+    db.commit()
+    return _home(db, user_id)
+
+
+def _member(db: Session, household_id: str, user_id: str) -> Member:
+    member = db.get(Member, user_id, populate_existing=True)
+    if member is None or member.household_id != household_id:
+        raise api_error(404, "member_not_found", "Not a member of this household")
+    return member
+
+
+def _lock(db: Session, household_id: str, user_id: str) -> Household:
+    """One change of members at a time. The caller may have been removed while waiting."""
+    household = db.get(Household, household_id, with_for_update=True)
+    if household is None:
+        raise api_error(404, "no_household", "Create or join a household first")
+    _member(db, household_id, user_id)
+    return household
+
+
+@router.put("/members/{member_id}/away")
+def set_away(member_id: str, payload: list[AwayMeal], user_id: UserId, household_id: HouseholdId, db: Db) -> HomeOut:
+    """Usual week of a member, editable by the whole household."""
+    _lock(db, household_id, user_id)
+    _member(db, household_id, member_id)
+    db.execute(delete(Away).where(Away.user_id == member_id))
+    db.add_all(Away(user_id=member_id, weekday=day, slot=slot) for day, slot in {(m.weekday, m.slot) for m in payload})
+    db.commit()
+    return _home(db, user_id)
+
+
+@router.delete("/members/{member_id}")
+def remove_member(member_id: str, user_id: UserId, household_id: HouseholdId, db: Db) -> HomeOut:
+    """Any member can remove another one. To go oneself: leave."""
+    if member_id == user_id:
+        raise api_error(400, "use_leave", "Leave the household instead")
+    _lock(db, household_id, user_id)
+    db.delete(_member(db, household_id, member_id))
     db.commit()
     return _home(db, user_id)
 

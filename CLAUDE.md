@@ -5,7 +5,7 @@
 
 **Stack**: front in React Native with Expo and TypeScript, used as a web app for now. Backend in Python (FastAPI, SQLAlchemy, Alembic) with PostgreSQL 16, same as TDAH. nginx, Docker Compose.
 
-**Status**: steps 1 to 3 of the development order are done. Semaine still shows sample data from `front/src/sample.ts`; weeks and the usual schedule have tables but no API yet. Next: step 4.
+**Status**: steps 1 to 4 of the development order are done. Semaine still shows sample data from `front/src/sample.ts`; weeks have tables but no API yet. Next: step 5.
 
 User flow:
 1. Add a recipe from a link (web, TikTok, Instagram) or by hand, with its ingredients and the number of people it serves.
@@ -15,7 +15,7 @@ User flow:
 5. Validate to get the week's shopping list.
 
 ## Architecture
-- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user and household, `src/recipes.ts` recipe types, formats and ingredient suggestions (tested), `public/` index.html, manifest, icons.
+- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user and household, `src/recipes.ts` recipe types, formats and ingredient suggestions (tested), `src/schedule.ts` usual week (tested), `public/` index.html, manifest, icons.
 - `backend/`: FastAPI. `app/auth.py` sign-in and sessions, `app/household.py` household and invitations, `app/planit.py` Planit's internal API, `app/recipes.py` recipes and their photos, `app/shopping.py` shopping computation (pure), `app/db.py` tables, `alembic/versions/` migrations, `tests/`.
 - `deploy/nginx/`: image serving the web build and proxying `/api`; limits sign-in attempts per IP.
 - `docs/mockups/foody-dossier-dev/SPEC.md` (French): colours, fonts, dimensions, role of each screen. Read it before coding.
@@ -37,7 +37,7 @@ Sign-in uses Planit accounts, as in TDAH. Reference code: `~/Code/TDAH/backend/a
 - Google: `front/src/google.web.ts` gets an ID token from Planit's Firebase project (`planit-1981c`), Planit checks it. `foody.maagosti.fr` must be in that project's authorized domains.
 - It keeps a local copy of each user, with the same id as in Planit. Profile and friends are managed in Planit.
 - Session: random token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, 90 days, extended at each opening; only its hash is in the `sessions` table.
-- An account is mandatory: every household member is a Planit user (decided by Mathieu, for now). A member invites one of their Planit friends, who accepts in Foody (decided). Screen 09 ("Nouveau membre", first name only) is replaced by the friends list. One household per user; the last member to leave deletes it with its data. No notification: the guest sees the invitation when opening Foody.
+- An account is mandatory: every household member is a Planit user (decided by Mathieu, for now). A member invites one of their Planit friends, who accepts in Foody (decided). Screen 09 ("Nouveau membre", first name only) is replaced by the friends list. Any member can edit the usual week of the others and remove them (decided). One household per user; the last member to leave deletes it with its data. No notification: the guest sees the invitation when opening Foody.
 
 Suggested data model, as seen by the front (the tables follow it, attached to a household):
 ```ts

@@ -5,9 +5,12 @@ import { api, ApiError } from '@/api';
 
 export type User = { id: string; email: string | null; username: string; displayName: string };
 export type Person = { id: string; displayName: string; avatarUrl: string | null };
+/** A meal usually taken elsewhere, every week. 1 = Monday. */
+export type AwayMeal = { weekday: number; slot: 'midi' | 'soir' };
+export type Member = Person & { away: AwayMeal[] };
 export type Invitation = { id: string; person: Person };
 /** `members` is empty for someone without a household. */
-export type Home = { members: Person[]; sent: Invitation[]; received: Invitation[] };
+export type Home = { members: Member[]; sent: Invitation[]; received: Invitation[] };
 
 type State =
   | { status: 'loading' }

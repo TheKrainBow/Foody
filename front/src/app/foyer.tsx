@@ -1,13 +1,16 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
 import { api } from '@/api';
-import { useHome, useHomeAction, useSession, type Home } from '@/session';
-import { BackButton, BottomBar, Button, Card, ErrorText, Header, PersonRow, Txt } from '@/ui';
+import { days, describeAway, isAway, slots } from '@/schedule';
+import { useHome, useHomeAction, useSession, type AwayMeal, type Home } from '@/session';
+import { useColors } from '@/theme';
+import { BackButton, BottomBar, Button, Card, ErrorText, Header, Icon, PersonRow, Txt } from '@/ui';
 
 export default function Household() {
   const router = useRouter();
+  const colors = useColors();
   const { user, home } = useHome();
   const { refresh, logout } = useSession();
   const { busy, error, run } = useHomeAction();
@@ -21,10 +24,19 @@ export default function Household() {
       <Header title="Foyer" subtitle={alone ? '1 personne à table' : `${home.members.length} personnes à table`} left={<BackButton />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
         {home.members.map((member) => (
-          <Card key={member.id}>
-            <PersonRow person={member} detail={member.id === user?.id ? 'Toi' : undefined} />
-          </Card>
+          <Pressable key={member.id} accessibilityRole="button" onPress={() => router.push(`/membre/${member.id}`)}>
+            <Card>
+              <PersonRow person={member} name={member.id === user?.id ? `${member.displayName} (toi)` : undefined} detail={describeAway(member.away)} right={<Icon name="forward" color={colors.secondary} />} />
+              <WeekStrip away={member.away} />
+            </Card>
+          </Pressable>
         ))}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ width: 24, height: 10, borderRadius: 5, backgroundColor: colors.action }} />
+          <Txt variant="detail" color="secondary" style={{ flex: 1 }}>
+            Repas pris dehors (midi en haut, soir en bas)
+          </Txt>
+        </View>
         {home.sent.map(({ id, person }) => (
           <Card key={id}>
             <PersonRow
@@ -65,6 +77,25 @@ export default function Household() {
       <BottomBar>
         <Button label="Ajouter un membre" onPress={() => router.push('/inviter')} />
       </BottomBar>
+    </View>
+  );
+}
+
+/** The week at a glance; its content is read aloud by the sentence above it. */
+function WeekStrip({ away }: { away: AwayMeal[] }) {
+  const colors = useColors();
+  return (
+    <View style={{ flexDirection: 'row', gap: 6 }} aria-hidden>
+      {days.map((day, index) => (
+        <View key={day} style={{ flex: 1, gap: 4 }}>
+          <Txt variant="label" color="secondary" style={{ textAlign: 'center' }}>
+            {day[0].toUpperCase()}
+          </Txt>
+          {slots.map((slot) => (
+            <View key={slot} style={{ height: 10, borderRadius: 5, backgroundColor: isAway(away, index + 1, slot) ? colors.action : colors.soft }} />
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
