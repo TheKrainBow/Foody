@@ -5,7 +5,7 @@
 
 **Stack**: front in React Native with Expo and TypeScript, used as a web app for now. Backend in Python (FastAPI, SQLAlchemy, Alembic) with PostgreSQL 16, same as TDAH. nginx, Docker Compose.
 
-**Status**: no code yet, only the mockups. Next: step 1 of the development order.
+**Status**: step 1 of the development order is done (skeleton, sign-in, Semaine with sample data from `front/src/sample.ts`). Next: step 2.
 
 User flow:
 1. Add a recipe from a link (web, TikTok, Instagram) or by hand, with its ingredients and the number of people it serves.
@@ -15,6 +15,9 @@ User flow:
 5. Validate to get the week's shopping list.
 
 ## Architecture
+- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user, `public/` index.html, manifest, icons.
+- `backend/`: FastAPI. `app/auth.py` sign-in and sessions, `app/planit.py` Planit's internal API, `app/db.py` tables, `alembic/versions/` migrations, `tests/`.
+- `deploy/nginx/`: image serving the web build and proxying `/api`; limits sign-in attempts per IP.
 - `docs/mockups/foody-dossier-dev/SPEC.md` (French): colours, fonts, dimensions, role of each screen. Read it before coding.
 - `docs/mockups/foody-dossier-dev/ecrans/{clair,sombre}/`: the 11 screens in light and dark. Open a screen's image before building it. This is the visual reference; no need to go through Figma.
 - `docs/mockups/foody-dossier-dev/photos/`: sample photos for the demo data, with credits.
@@ -25,15 +28,16 @@ Decided:
 - Every recipe has a photo. The menu must be understandable at a glance.
 
 Front and backend (decided by Mathieu):
-- All data lives in the backend. The front stores nothing (no localStorage, no IndexedDB, no offline cache): it displays what the API returns.
+- All data lives in the backend. The front stores nothing for now: it displays what the API returns. An offline mode is mandatory later (see `TODO.md`): it will be the exception to this rule.
 - Main flow: Expo front → nginx → `/api/v1` (FastAPI) → PostgreSQL. nginx serves the web build and the API on the same origin.
 - Business computation (shopping list, distribution) runs in the backend.
 
 Sign-in uses Planit accounts, as in TDAH. Reference code: `~/Code/TDAH/backend/app/planit_accounts.py` and `routers/auth.py`.
-- Foody's backend forwards register and login to Planit's internal API (`/internal/v1`, header `X-Internal-Key`), then issues its own session. It never stores a password.
+- Foody's backend forwards register, login and Google sign-in to Planit's internal API (`/internal/v1`, header `X-Internal-Key`), then issues its own session. It never stores a password.
+- Google: `front/src/google.web.ts` gets an ID token from Planit's Firebase project (`planit-1981c`), Planit checks it. `foody.maagosti.fr` must be in that project's authorized domains.
 - It keeps a local copy of each user, with the same id as in Planit. Profile and friends are managed in Planit.
-- Web session (proposed): `HttpOnly`, `Secure`, `SameSite` cookie set by the backend, so the front has no token to store.
-- Household members are not all users (children have no account): `Member` has an optional link to a user (proposed).
+- Session: random token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, 90 days, extended at each opening; only its hash is in the `sessions` table.
+- An account is mandatory: every household member is a Planit user (decided by Mathieu, for now). Screen 09 ("Nouveau membre", first name only) must be adapted.
 
 Suggested data model, as seen by the front (the tables follow it, attached to a household):
 ```ts
@@ -46,7 +50,7 @@ type Recipe = {
   durationMin?: number; servings: number; ingredients: Ingredient[];
 };
 type Member = {
-  id: string; name: string; userId?: string; // Planit account, if any
+  id: string; name: string; userId: string; // Planit account
   away: { weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7; slot: Slot }[]; // 1 = Monday, repeated every week
 };
 type Meal = {
@@ -74,7 +78,7 @@ Apply them, keep them easy to change, and mention them when you run into them.
 
 ## Development order
 1. Skeleton, live on foody.maagosti.fr: Docker Compose, backend with Planit sign-in, Expo web front with themes, fonts, three tabs, Semaine screen with sample data.
-2. Data model and migrations, household, shopping computation and its tests.
+2. Data model and migrations, household, shopping computation and its tests. Add automatic database backups (as in TDAH) before real data goes in.
 3. Recipes: list, detail, manual entry.
 4. Foyer: members and schedule.
 5. Choosing recipes, automatic distribution, changing a meal.
@@ -86,20 +90,25 @@ At the end of each step, show the result to Mathieu and wait for feedback before
 ## Links
 - Depends on: Planit's backend (`~/Code/Plan-it`, `backend/app/routers/internal.py`) for accounts, reached at `http://host.docker.internal:8000`. Planit is in production: do not change it for Foody without asking.
 - Used by: nothing.
-- Deployed: not deployed yet. Planned for testing on a phone, like Tania (`~/Code/Tania`): Expo web build added to the home screen (manifest, icons, standalone display), served by nginx in Docker at `https://foody.maagosti.fr`, host port **8051** (8047 to 8050 are taken by Plan-it, TDAH, Tania and portfolio). The host reverse proxy must point there.
+- Deployed: on this server with `make up`, used on a phone like Tania (web app added to the home screen), at `https://foody.maagosti.fr`, host port **8051** (8047 to 8050 are taken by Plan-it, TDAH, Tania and portfolio). The host reverse proxy points there.
 - Figma (source of the mockups): https://www.figma.com/design/jEmZ2IgzoRbMCjroQuHQLR
 
 ## Commands
-None yet: the Expo project is created in step 1. Fill this section then.
+- Run and deploy: `make up` (builds and restarts **the live app**), `make down`, `make logs`
+- Tests: `make test` (backend, isolated database)
+- Front type check: `make check` (needs Node 26 through nvm and `npm ci` in `front/`)
+- Migrations: applied by `make up`; new one: add a file to `backend/alembic/versions/`. The tests check that models and migrations agree.
 
 ## Gotchas
 - The app is used as a web app: every library must work on web as well as on native.
 - `PLANIT_INTERNAL_API_KEY` goes in Foody's `.env` (gitignored), put there by Mathieu. Never commit or print it.
-- No offline cache: without network, the shopping list does not open.
+- No offline mode yet: without network the app does not open. See `TODO.md`.
+- Never `docker compose down -v`: it deletes the database.
+- The session cookie is `Secure`: test through `https://foody.maagosti.fr`, or `localhost` in Chrome.
 - Recipe links are fetched by the backend (step 7): the URL comes from the user, so refuse private and internal addresses (SSRF), limit size and time.
 - What can be retrieved from a TikTok or Instagram link is unverified: test it before committing to a solution.
 - Web link import: look for structured recipe data first (schema.org `Recipe`). A failed import must never block adding a recipe; the "Vérifier la recette" screen always allows completing by hand.
-- Not in the mockups, to settle with Mathieu when reached: sign-in screen, creating or joining a household, preparation steps, entering a recipe's duration (screen 11), how an ingredient gets its aisle, which meal "Ajouter à ma semaine" (screen 06) targets, what happens to ticked items when a validated week changes.
+- Not in the mockups, to settle with Mathieu when reached: creating or joining a household, preparation steps, entering a recipe's duration (screen 11), how an ingredient gets its aisle, which meal "Ajouter à ma semaine" (screen 06) targets, what happens to ticked items when a validated week changes.
 
 ## Ecosystem
 `planit`: Plan-it (account provider) and TDAH (chores), which uses the same sign-in. Foody only talks to Plan-it.

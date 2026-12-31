@@ -1,0 +1,83 @@
+# Compose project name: keeps Foody's containers and volumes apart from the other apps on this server.
+name: foody
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: foody
+      POSTGRES_USER: foody
+      # Not published on the host: only reachable from this compose network.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-foody}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck: &pg-health
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build: backend
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg://foody:${POSTGRES_PASSWORD:-foody}@db:5432/foody
+      PLANIT_API_URL: ${PLANIT_API_URL:-http://host.docker.internal:8000}
+      PLANIT_INTERNAL_API_KEY: ${PLANIT_INTERNAL_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+
+  backend:
+    build: backend
+    restart: unless-stopped
+    environment: *backend-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # nginx: the web front and /api, on the same origin.
+  web:
+    build:
+      context: .
+      dockerfile: deploy/nginx/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # The host reverse proxy for foody.maagosti.fr points here.
+      - "8051:80"
+
+  # Tests only (make test): data on tmpfs, never the `db` service.
+  test-db:
+    image: postgres:16-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_DB: foody_test
+      POSTGRES_USER: foody
+      POSTGRES_PASSWORD: foody
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck: *pg-health
+
+  backend-test:
+    build: backend
+    profiles: [test]
+    environment:
+      DATABASE_URL: postgresql+psycopg://foody:foody@test-db:5432/foody_test
+    depends_on:
+      test-db:
+        condition: service_healthy
+    command: ["pytest", "-q", "-p", "no:cacheprovider"]
+
+volumes:
+  postgres-data:

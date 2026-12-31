@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Foody",
+    "slug": "foody",
+    "scheme": "foody",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./public/icons/icon-512.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "fr.maagosti.foody"
+    },
+    "android": {
+      "package": "fr.maagosti.foody"
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./public/icons/icon-192.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-splash-screen"
+    ]
+  }
+}

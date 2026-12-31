@@ -1,0 +1,66 @@
+import json
+
+import httpx
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from app import planit
+from app.db import engine
+from app.main import app
+
+# The tests wipe the tables: never run them on another database.
+if engine.url.database != "foody_test":
+    pytest.exit(f"Refusing to run on database {engine.url.database!r}: use `make test`", returncode=1)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def schema():
+    command.upgrade(Config("alembic.ini"), "head")
+    command.check(Config("alembic.ini"))  # models and migrations agree
+
+
+class FakePlanit:
+    """Planit's internal API: one account, and `down` / `deleted` switches."""
+
+    user = {"id": "usr_1", "email": "camille@example.com", "username": "camille", "displayName": "Camille"}
+
+    def __init__(self) -> None:
+        self.down = self.deleted = self.bad_key = False
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        def error(status: int, code: str) -> httpx.Response:
+            return httpx.Response(status, json={"error": {"code": code, "message": code}})
+
+        if self.down:
+            raise httpx.ConnectError("down")
+        if self.bad_key:
+            return error(401, "invalid_internal_key")
+        body = json.loads(request.content or "{}")
+        match request.url.path:
+            case "/internal/v1/auth/login" if body["password"] != "right-password":
+                return error(401, "invalid_credentials")
+            case "/internal/v1/auth/register" if body["username"] == "taken":
+                return error(409, "username_taken")
+            case "/internal/v1/users/usr_1" if self.deleted:
+                return error(404, "user_not_found")
+        return httpx.Response(200, json={"user": self.user})
+
+
+@pytest.fixture
+def fake_planit(monkeypatch):
+    fake = FakePlanit()
+    monkeypatch.setattr(
+        planit, "client", httpx.Client(base_url="http://planit/internal/v1", transport=httpx.MockTransport(fake))
+    )
+    return fake
+
+
+@pytest.fixture
+def client(fake_planit):
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE users, sessions"))
+    # https: the session cookie is Secure.
+    return TestClient(app, base_url="https://testserver")
