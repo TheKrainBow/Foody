@@ -53,6 +53,7 @@ function Screens() {
         <Stack.Screen name="planifier" options={{ title: 'Ajouter à ma semaine' }} />
         <Stack.Screen name="membre/[id]" options={{ title: 'Semaine type' }} />
         <Stack.Screen name="recette/[id]" options={{ title: 'Recette' }} />
+        <Stack.Screen name="recette/ajouter" options={{ title: 'Ajouter une recette' }} />
         <Stack.Screen name="recette/edition" options={{ title: 'Modifier la recette' }} />
         <Stack.Screen name="inviter" options={{ title: 'Ajouter un membre' }} />
       </Stack.Protected>

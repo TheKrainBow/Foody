@@ -14,7 +14,7 @@ export default function Recipes() {
   const { data: recipes, error, reload } = useLoad<Recipe[]>('/recipes');
   const [search, setSearch] = useState('');
 
-  const add = () => router.push('/recette/edition');
+  const add = () => router.push('/recette/ajouter');
   const found = recipes?.filter(({ name }) => searchKey(name).includes(searchKey(search))) ?? [];
   const count = recipes?.length ?? 0;
 

@@ -4,15 +4,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import { api } from '@/api';
-import { knownIngredients, parseQuantity, suggestIngredients, units, type Ingredient, type Recipe, type RecipeInput, type Unit } from '@/recipes';
+import { knownIngredients, parseQuantity, suggestIngredients, units, type Ingredient, type Recipe, type RecipeDraft, type RecipeInput, type Unit } from '@/recipes';
 import { useColors } from '@/theme';
 import { BackButton, BottomBar, Button, Card, Choices, ErrorText, Field, Header, Icon, Input, Servings, Txt } from '@/ui';
 
 type Row = { key: number; name: string; quantity: string; unit: Unit };
 
-/** Add a recipe, or change it when the route has its id. */
+/** Add a recipe, or change it when the route has its id. With a link, filled with what the backend reads there. */
 export default function RecipeForm() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, link } = useLocalSearchParams<{ id?: string; link?: string }>();
   const router = useRouter();
   const colors = useColors();
   const nextKey = useRef(1);
@@ -24,7 +24,9 @@ export default function RecipeForm() {
   const [name, setName] = useState('');
   const [servings, setServings] = useState(4);
   const [duration, setDuration] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
+  const [sourceUrl, setSourceUrl] = useState(link ?? '');
+  /** What to say about the import. */
+  const [notice, setNotice] = useState('');
   const [rows, setRows] = useState<Row[]>([{ key: 0, name: '', quantity: '', unit: 'g' }]);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [newPhoto, setNewPhoto] = useState(false);
@@ -42,8 +44,28 @@ export default function RecipeForm() {
 
   const load = useCallback(() => {
     setLoadError(null);
-    api<Recipe[]>('GET', '/recipes').then((loaded) => {
+    const toRow = (item: Ingredient): Row => ({ key: nextKey.current++, name: item.name, quantity: String(item.quantity).replace('.', ','), unit: item.unit });
+    // A failed import never prevents from typing the recipe.
+    const draft = link ? api<RecipeDraft>('POST', '/recipes/import', { url: link }).catch(() => null) : null;
+    Promise.all([api<Recipe[]>('GET', '/recipes'), draft]).then(([loaded, found]) => {
       setRecipes(loaded);
+      if (link) {
+        if (found?.name) setName(found.name);
+        if (found?.servings) setServings(found.servings);
+        if (found?.durationMin) setDuration(String(found.durationMin));
+        if (found?.photo) {
+          setPhotoUri(found.photo);
+          setNewPhoto(true);
+        }
+        if (found?.ingredients.length) setRows(found.ingredients.map(toRow));
+        setNotice(
+          found?.ingredients.length
+            ? 'Vérifie ce que Foody a trouvé. Les ingrédients sans quantité, comme le sel, ne sont pas repris.'
+            : found?.name
+              ? "Foody n'a pas trouvé les ingrédients derrière ce lien. Ajoute-les ici."
+              : "Foody n'a pas pu lire ce lien. Tu peux écrire la recette ici, le lien est gardé.",
+        );
+      }
       if (!id) return;
       const recipe = loaded.find((item) => item.id === id);
       if (!recipe) return router.replace('/recettes');
@@ -52,9 +74,9 @@ export default function RecipeForm() {
       setDuration(recipe.durationMin ? String(recipe.durationMin) : '');
       setSourceUrl(recipe.sourceUrl ?? '');
       setPhotoUri(recipe.photoUrl);
-      setRows(recipe.ingredients.map((item) => ({ key: nextKey.current++, name: item.name, quantity: String(item.quantity).replace('.', ','), unit: item.unit })));
+      setRows(recipe.ingredients.map(toRow));
     }, setLoadError);
-  }, [id, router]);
+  }, [id, link, router]);
   useEffect(load, [load]);
 
   const known = knownIngredients(recipes ?? []);
@@ -132,7 +154,7 @@ export default function RecipeForm() {
     }
   };
 
-  const title = id ? 'Modifier la recette' : 'Ajouter une recette';
+  const title = id ? 'Modifier la recette' : link ? 'Vérifier la recette' : 'Ajouter une recette';
   if (!recipes) {
     return (
       <View style={{ flex: 1 }}>
@@ -144,7 +166,14 @@ export default function RecipeForm() {
               <Button label="Réessayer" onPress={load} />
             </>
           ) : (
-            <ActivityIndicator color={colors.action} accessibilityLabel="Chargement" />
+            <>
+              <ActivityIndicator color={colors.action} accessibilityLabel="Chargement" />
+              {link && (
+                <Txt color="secondary" style={{ textAlign: 'center' }}>
+                  Foody lit la recette…
+                </Txt>
+              )}
+            </>
           )}
         </View>
       </View>
@@ -160,6 +189,7 @@ export default function RecipeForm() {
         // The height changes when the keyboard opens.
         onLayout={() => reveal(typing)}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: typing === null ? 24 : 320, gap: 16 }}>
+        {!!notice && <Txt color="secondary">{notice}</Txt>}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={photoUri ? 'Changer la photo' : 'Ajouter une photo'}

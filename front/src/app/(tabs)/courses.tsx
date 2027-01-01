@@ -18,7 +18,8 @@ export default function ShoppingScreen() {
   const { list, waiting, error } = useShopping(start);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
-  const [editing, setEditing] = useState(false);
+  /** Not null: touching an item opens its aisles instead of ticking it. It holds the open one. */
+  const [editing, setEditing] = useState<string | null>(null);
 
   const reload = useCallback(() => void loadShopping(start), [start]);
   useFocusEffect(reload);
@@ -92,8 +93,8 @@ export default function ShoppingScreen() {
                 <View style={{ borderRadius: 16, paddingVertical: 4, backgroundColor: colors.surface }}>
                   {group.items.map((item) => (
                     <View key={item.id}>
-                      <Row item={item} onPress={() => change(item.toggle)} />
-                      {editing && (
+                      <Row item={item} open={editing === null ? undefined : editing === item.id} onPress={() => (editing === null ? change(item.toggle) : setEditing(editing === item.id ? '' : item.id))} />
+                      {editing === item.id && (
                         <View style={{ paddingHorizontal: 14, paddingBottom: 12, gap: 6 }}>
                           <Choices
                             items={list.aisles.filter((aisle) => aisle !== item.aisle).map((aisle) => ({ label: aisle, value: aisle }))}
@@ -107,11 +108,16 @@ export default function ShoppingScreen() {
                 </View>
               </View>
             ))}
-            {items.length > 0 && !editing && <Button kind="plain" label="Changer de rayon ou retirer" onPress={() => setEditing(true)} />}
+            {items.length > 0 && editing === null && <Button kind="plain" label="Changer de rayon ou retirer" onPress={() => setEditing('')} />}
           </ScrollView>
-          {editing && (
+          {editing !== null && (
             <BottomBar inTabs>
-              <Button label="Terminer" onPress={() => setEditing(false)} />
+              <View style={{ gap: 10 }}>
+                <Txt variant="detail" color="secondary">
+                  Touche un article pour changer son rayon, ou le retirer si tu l&apos;as ajouté.
+                </Txt>
+                <Button label="Terminer" onPress={() => setEditing(null)} />
+              </View>
             </BottomBar>
           )}
         </>
@@ -120,15 +126,17 @@ export default function ShoppingScreen() {
   );
 }
 
-function Row({ item, onPress }: { item: Item; onPress: () => void }) {
+/** A checkbox, or with `open` a button showing what is under it. */
+function Row({ item, open, onPress }: { item: Item; open?: boolean; onPress: () => void }) {
   const colors = useColors();
   const { name, quantity, detail, ticked } = item;
   const color = ticked ? 'secondary' : 'ink';
   return (
     <Pressable
-      accessibilityRole="checkbox"
+      accessibilityRole={open === undefined ? 'checkbox' : 'button'}
       accessibilityLabel={[name, quantity, detail].filter(Boolean).join(', ')}
-      aria-checked={ticked}
+      aria-checked={open === undefined ? ticked : undefined}
+      aria-expanded={open}
       onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 8 }}>
       <View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: ticked ? 0 : 1.5, borderColor: colors.secondary, alignItems: 'center', justifyContent: 'center', backgroundColor: ticked ? colors.action : undefined }}>

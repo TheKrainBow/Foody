@@ -67,7 +67,7 @@ export default function ChooseRecipes() {
       ) : !recipes.data.length ? (
         <View style={{ padding: 16, gap: 16 }}>
           <Txt color="secondary">Ton foyer n&apos;a pas encore de recette. Ajoutes-en quelques-unes pour composer la semaine.</Txt>
-          <Button label="Ajouter une recette" onPress={() => router.push('/recette/edition')} />
+          <Button label="Ajouter une recette" onPress={() => router.push('/recette/ajouter')} />
         </View>
       ) : (
         <>

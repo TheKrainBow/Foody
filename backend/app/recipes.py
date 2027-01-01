@@ -1,10 +1,13 @@
 """The household's recipes. No preparation steps: they are read on the recipe's own page (source_url)."""
 
+import base64
 import io
+import logging
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 from pydantic import BaseModel, Field, StringConstraints
@@ -14,12 +17,18 @@ from sqlalchemy.orm import Session, selectinload
 from app import planning
 from app.db import Db, Dish, Ingredient, Photo, Recipe
 from app.errors import api_error
+from app.fetching import download
 from app.household import HouseholdId
+from app.importing import Found, read_page
 
 register_heif_opener()  # iPhone photos
 PHOTO_FORMATS = ("JPEG", "PNG", "WEBP", "HEIF")
 PHOTO_MAX_PIXELS = 100_000_000
 PHOTO_SIDE = 1200
+PAGE_MAX_BYTES = 5_000_000
+PHOTO_MAX_BYTES = 15_000_000
+
+logger = logging.getLogger("uvicorn.error")
 
 router = APIRouter(prefix="/api/v1/recipes")
 
@@ -34,11 +43,14 @@ class IngredientIO(BaseModel):
     unit: Literal["g", "kg", "ml", "cl", "l", "piece"]
 
 
+SourceUrl = Annotated[str, _text(2000), Field(pattern=r"^https?://\S+$")]
+
+
 class RecipeIn(BaseModel):
     name: Annotated[str, _text(120)]
     servings: int = Field(ge=1, le=50)
     durationMin: int | None = Field(default=None, ge=1, le=2880)
-    sourceUrl: Annotated[str, _text(2000), Field(pattern=r"^https?://\S+$")] | None = None
+    sourceUrl: SourceUrl | None = None
     ingredients: list[IngredientIO] = Field(max_length=60)
 
 
@@ -53,6 +65,20 @@ class RecipeOut(BaseModel):
     durationMin: int | None
     sourceUrl: str | None
     photoUrl: str | None
+    ingredients: list[IngredientOut]
+
+
+class ImportRequest(BaseModel):
+    url: SourceUrl
+
+
+class Draft(BaseModel):
+    """What was read behind a link, for the user to check. Nothing is saved."""
+
+    name: str | None
+    servings: int | None
+    durationMin: int | None
+    photo: str | None  # data: URL
     ingredients: list[IngredientOut]
 
 
@@ -119,6 +145,45 @@ def create(payload: RecipeIn, household_id: HouseholdId, db: Db) -> RecipeOut:
     recipe = Recipe(household_id=household_id, name=payload.name, servings=payload.servings)
     db.add(recipe)
     return _fill(db, recipe, payload)
+
+
+def _spelling(name: str) -> str:
+    return " ".join(name.split()).casefold().replace("œ", "oe")
+
+
+@router.post("/import")
+def import_recipe(payload: ImportRequest, household_id: HouseholdId, db: Db) -> Draft:
+    """Never fails because of the page: what could not be read is empty, and typed by hand."""
+    # Written as in the other recipes ("oeufs" -> "Œufs"), to be one line of the shopping list.
+    names = db.scalars(select(Ingredient.name).join(Recipe).where(Recipe.household_id == household_id).distinct())
+    known = {_spelling(name): name for name in names}
+    db.close()  # no connection held while waiting for the other site
+    found, photo = Found(), None
+    try:
+        content, charset = download(payload.url, PAGE_MAX_BYTES)
+        found = read_page(_decoded(content, charset))
+        if found.photo:
+            jpeg = _resized(download(str(httpx.URL(payload.url).join(found.photo)), PHOTO_MAX_BYTES)[0])
+            photo = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
+    except (httpx.HTTPError, httpx.InvalidURL, HTTPException) as error:
+        logger.info("Recipe import incomplete: %r", error)
+    return Draft(
+        name=found.name,
+        servings=found.servings,
+        durationMin=found.duration_min,
+        photo=photo,
+        ingredients=[
+            IngredientOut(name=known.get(_spelling(name), name), quantity=quantity, unit=unit)
+            for name, quantity, unit in found.ingredients
+        ],
+    )
+
+
+def _decoded(content: bytes, charset: str | None) -> str:
+    try:
+        return content.decode(charset or "utf-8", errors="replace")
+    except LookupError:  # unknown charset
+        return content.decode("utf-8", errors="replace")
 
 
 @router.get("/photos/{photo_id}")

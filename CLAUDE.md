@@ -5,7 +5,7 @@
 
 **Stack**: front in React Native with Expo and TypeScript, used as a web app for now. Backend in Python (FastAPI, SQLAlchemy, Alembic) with PostgreSQL 16, same as TDAH. nginx, Docker Compose.
 
-**Status**: steps 1 to 5 of the development order are done. Courses is still a placeholder: "Valider et faire la liste" only opens it. Next: step 6.
+**Status**: the seven steps of the development order are done. What is left is in `TODO.md`.
 
 User flow:
 1. Add a recipe from a link (web, TikTok, Instagram) or by hand, with its ingredients and the number of people it serves.
@@ -15,9 +15,9 @@ User flow:
 5. Validate to get the week's shopping list.
 
 ## Architecture
-- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user and household, `src/recipes.ts` recipe types, formats and ingredient suggestions (tested), `src/schedule.ts` usual week (tested), `src/week.ts` planned weeks: dates and labels (tested), `src/useLoad.ts` loads a screen's data when it is shown, `public/` index.html, manifest, icons.
-- `backend/`: FastAPI. `app/auth.py` sign-in and sessions, `app/household.py` household and invitations, `app/planit.py` Planit's internal API, `app/recipes.py` recipes and their photos, `app/weeks.py` planned weeks, `app/planning.py` distribution (pure), `app/shopping.py` shopping computation (pure, not used by the API yet), `app/db.py` tables, `alembic/versions/` migrations, `tests/`.
-- `deploy/nginx/`: image serving the web build and proxying `/api`; limits sign-in attempts per IP.
+- `front/`: Expo app. `src/app/` routes (expo-router), `src/theme.ts` colours by role and text styles, `src/ui.tsx` shared components, `src/api.ts` calls and French error messages, `src/session.tsx` signed-in user and household, `src/recipes.ts` recipe types, formats and ingredient suggestions (tested), `src/schedule.ts` usual week (tested), `src/week.ts` planned weeks: dates and labels (tested), `src/shopping.ts` shopping list: changes, aisles, rows (tested), `src/shoppingStore.ts` its local copy and the changes waiting for the network, `src/storage.ts` what the phone keeps, `src/useLoad.ts` loads a screen's data when it is shown, `public/` index.html, manifest, icons, `sw.js` (opens the app offline; its file list is filled by `deploy/nginx/Dockerfile`).
+- `backend/`: FastAPI. `app/auth.py` sign-in and sessions, `app/household.py` household and invitations, `app/planit.py` Planit's internal API, `app/recipes.py` recipes and their photos, `app/weeks.py` planned weeks, `app/planning.py` distribution (pure), `app/shopping.py` shopping computation (pure), `app/courses.py` shopping list API, `app/aisles.py` aisle guessed from a name (pure), `app/fetching.py` download from public servers only, `app/importing.py` recipe read in a page (pure), `app/db.py` tables, `alembic/versions/` migrations, `tests/`.
+- `deploy/nginx/`: image serving the web build and proxying `/api`; limits sign-in attempts and imports per IP.
 - `docs/mockups/foody-dossier-dev/SPEC.md` (French): colours, fonts, dimensions, role of each screen. Read it before coding.
 - `docs/mockups/foody-dossier-dev/ecrans/{clair,sombre}/`: the 11 screens in light and dark. Open a screen's image before building it. This is the visual reference; no need to go through Figma.
 - `docs/mockups/foody-dossier-dev/photos/`: sample photos for the demo data, with credits.
@@ -28,7 +28,7 @@ Decided:
 - Every recipe has a photo. The menu must be understandable at a glance.
 
 Front and backend (decided by Mathieu):
-- All data lives in the backend. The front stores nothing for now: it displays what the API returns. An offline mode is mandatory later (see `TODO.md`): it will be the exception to this rule.
+- All data lives in the backend. The front displays what the API returns. One exception, the offline mode: the phone keeps the last session (user and household) and the shopping lists, in `localStorage`, erased on sign-out.
 - Main flow: Expo front → nginx → `/api/v1` (FastAPI) → PostgreSQL. nginx serves the web build and the API on the same origin.
 - Business computation (shopping list, distribution) runs in the backend.
 
@@ -59,7 +59,7 @@ type Meal = {
 };
 type WeekPlan = { weekStart: string; selectedRecipeIds: string[]; meals: Meal[]; validated: boolean };
 ```
-The shopping list is computed from `WeekPlan`. Only ticked items and items added by hand are stored separately, in the database.
+The shopping list is computed from `WeekPlan`. Only what is ticked (`taken`), items added by hand (`extras`) and corrected aisles (`aisle_choices`) are stored.
 
 ## Business rules
 - Quantity to buy = recipe quantity × eaters of the dish / servings of the recipe.
@@ -70,6 +70,10 @@ The shopping list is computed from `WeekPlan`. Only ticked items and items added
 - Distribution (decided): the ticked recipes alternate, never completed with others; the app warns under 4 ticked. A meal where everyone is out stays empty.
 - Distributing again asks for confirmation. It replaces the meals from today on; past days are kept.
 - "Ajouter à ma semaine" (decided) asks for a day and midi or soir, and replaces the dish of everyone.
+- The shopping list always follows the week (decided): no frozen list, "Valider et faire la liste" only opens it.
+- A tick remembers the quantity taken (decided). The item stays ticked while it covers what is needed; otherwise it is unticked and shows what is already taken.
+- Aisles (decided): guessed from the ingredient's name, else "Autres". A correction is kept for the household, by ingredient name.
+- Offline, changes wait on the phone and are sent when the network is back. For one item, the last change received wins (default, not validated by Mathieu).
 - Changing a usual week does not alter weeks already planned. "Today" is the date in Europe/Paris.
 - A recipe planned today or later cannot be deleted. Deleting it removes it from past weeks.
 
@@ -82,11 +86,11 @@ Apply them, keep them easy to change, and mention them when you run into them.
 
 ## Development order
 1. Skeleton, live on foody.maagosti.fr: Docker Compose, backend with Planit sign-in, Expo web front with themes, fonts, three tabs, Semaine screen with sample data.
-2. Data model and migrations, household and invitations, shopping computation and its tests, daily database backups. Tables for ticked and hand-added shopping items come with step 6, designed together with the offline mode.
+2. Data model and migrations, household and invitations, shopping computation and its tests, daily database backups.
 3. Recipes: list, detail, manual entry.
 4. Foyer: members and schedule.
 5. Choosing recipes, automatic distribution, changing a meal.
-6. Shopping list.
+6. Shopping list, offline mode.
 7. Import from a web link, then TikTok and Instagram.
 
 At the end of each step, show the result to Mathieu and wait for feedback before going on.
@@ -108,15 +112,14 @@ At the end of each step, show the result to Mathieu and wait for feedback before
 - Backups: `backups/postgres/`, one dump a day, 14 days, on the same disk as the database.
 - The app is used as a web app: every library must work on web as well as on native.
 - `PLANIT_INTERNAL_API_KEY` goes in Foody's `.env` (gitignored), put there by Mathieu. Never commit or print it.
-- No offline mode yet: without network the app does not open. See `TODO.md`.
+- Offline, only Courses works, for the weeks already opened on that phone. The app must have been opened online once before.
 - Never `docker compose down -v`: it deletes the database.
 - The session cookie is `Secure`: test through `https://foody.maagosti.fr`, or `localhost` in Chrome.
-- Recipe links are fetched by the backend (step 7): the URL comes from the user, so refuse private and internal addresses (SSRF), limit size and time.
-- What can be retrieved from a TikTok or Instagram link is unverified: test it before committing to a solution.
-- Web link import: look for structured recipe data first (schema.org `Recipe`). A failed import must never block adding a recipe; the "Vérifier la recette" screen always allows completing by hand.
+- Recipe links are downloaded by the backend: the URL comes from the user, so always go through `app/fetching.py` (refuses private addresses, limits size and time).
+- Import reads schema.org `Recipe` data, else the caption of a TikTok or Instagram post (not the video). Instagram gives it only to clients that do not pretend to be a browser: keep the `Foody/1.0` User-Agent. Both can change without notice.
+- A failed import must never block adding a recipe: the API answers with an empty draft, and the form opens.
+- Imported spoons and cups become millilitres (15, 5 and 250): there is no such unit in Foody.
 - Decided by Mathieu for recipes: no preparation steps in the app, they are read on the recipe's web page (`sourceUrl`); ingredients without a quantity (salt, pepper) are not entered; ingredient names already used are suggested while typing.
-- Not in the mockups, to settle with Mathieu when reached: how an ingredient gets its aisle, what happens to ticked items when a validated week changes.
-- "Ajouter une recette" opens the form directly; screen 10 (paste a link) comes with the import, step 7.
 - Recipe photos are stored in the database (`photos`), resized to 1200 px, so the dumps include them.
 - Profile photos: `avatarUrl` from Planit (hosted by Planit or Google), copied to `users.avatar_url` when the user opens Foody or is invited.
 

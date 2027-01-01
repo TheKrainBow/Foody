@@ -2,6 +2,8 @@ export const units = { g: 'g', kg: 'kg', ml: 'ml', cl: 'cl', l: 'l', piece: 'piÃ
 export type Unit = keyof typeof units;
 export type Ingredient = { name: string; quantity: number; unit: Unit };
 export type RecipeInput = { name: string; servings: number; durationMin: number | null; sourceUrl: string | null; ingredients: Ingredient[] };
+/** What the backend read behind a link. `photo` is a data: URL. */
+export type RecipeDraft = { name: string | null; servings: number | null; durationMin: number | null; photo: string | null; ingredients: Ingredient[] };
 export type Recipe = RecipeInput & { id: string; photoUrl: string | null };
 
 /** "50 min", "1 h", "1 h 05". */
@@ -23,6 +25,9 @@ export function parseQuantity(input: string): number | null {
   const value = input.trim().replace(',', '.');
   return /^\d{1,5}(\.\d{1,3})?$/.test(value) && Number(value) > 0 ? Number(value) : null;
 }
+
+/** The link in what was pasted: sharing from TikTok or Instagram often adds words around it. */
+export const findLink = (pasted: string): string | null => pasted.match(/https?:\/\/[^\s/]+\.\S+/i)?.[0] ?? null;
 
 /** For searching: "CrÃ¨me" is found with "creme". Never for deciding that two ingredients are the same. */
 export const searchKey = (value: string) =>
