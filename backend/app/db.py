@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Annotated, Iterator
 
 from fastapi import Depends
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, UniqueConstraint, create_engine
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Numeric, String, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
@@ -135,7 +135,6 @@ class Ingredient(Base):
     name: Mapped[str] = mapped_column(String)
     quantity: Mapped[Decimal] = mapped_column(Numeric(10, 3))
     unit: Mapped[str] = mapped_column(String)
-    aisle: Mapped[str | None] = mapped_column(String)
 
 
 class Week(Base):
@@ -183,6 +182,40 @@ class Eater(Base):
     dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id", ondelete="CASCADE"), primary_key=True)
     # Leaving the household removes the member from its meals.
     user_id: Mapped[str] = mapped_column(ForeignKey("members.user_id", ondelete="CASCADE"), primary_key=True, index=True)
+
+
+class Taken(Base):
+    """An ingredient of the shopping list already in the basket, and how much of it (g, ml or pieces).
+
+    The list itself is never stored: it is computed from the week's meals.
+    """
+
+    __tablename__ = "taken"
+
+    week_id: Mapped[str] = mapped_column(ForeignKey("weeks.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String, primary_key=True)  # shopping.Line.key
+    amount: Mapped[int] = mapped_column(BigInteger)
+
+
+class Extra(Base):
+    """An item added to the shopping list by hand. Its id is chosen by the phone, which may be offline."""
+
+    __tablename__ = "extras"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    week_id: Mapped[str] = mapped_column(ForeignKey("weeks.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String)
+    ticked: Mapped[bool]
+
+
+class AisleChoice(Base):
+    """Aisle corrected by the household. Without one, it is guessed from the name."""
+
+    __tablename__ = "aisle_choices"
+
+    household_id: Mapped[str] = mapped_column(ForeignKey("households.id", ondelete="CASCADE"), primary_key=True)
+    name_key: Mapped[str] = mapped_column(String, primary_key=True)
+    aisle: Mapped[str] = mapped_column(String)
 
 
 def get_db() -> Iterator[Session]:

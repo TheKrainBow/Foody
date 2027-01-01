@@ -58,12 +58,12 @@ def _monday(start: date) -> date:
 Monday = Annotated[date, Depends(_monday)]
 
 
-def _week(db: Session, household_id: str, start: date) -> Week | None:
+def find_week(db: Session, household_id: str, start: date) -> Week | None:
     return db.scalar(select(Week).where(Week.household_id == household_id, Week.start == start))
 
 
-def _week_to_change(db: Session, household_id: str, start: date) -> Week:
-    week = _week(db, household_id, start)
+def week_to_change(db: Session, household_id: str, start: date) -> Week:
+    week = find_week(db, household_id, start)
     if week is None:
         week = Week(household_id=household_id, start=start)
         db.add(week)
@@ -74,7 +74,7 @@ def _week_to_change(db: Session, household_id: str, start: date) -> Week:
 def _out(db: Session, household_id: str, start: date) -> WeekOut:
     dishes: dict[planning.Meal, dict[str, DishOut]] = {}
     ticked: list[str] = []
-    if week := _week(db, household_id, start):
+    if week := find_week(db, household_id, start):
         ticked = list(db.scalars(select(WeekRecipe.recipe_id).where(WeekRecipe.week_id == week.id)))
         rows = db.execute(
             select(Dish.day, Dish.slot, Eater.user_id, Recipe.id, Recipe.name, Photo.id)
@@ -140,7 +140,7 @@ def plan(start: Monday, payload: PlanRequest, user_id: UserId, household_id: Hou
     lock_household(db, household_id, user_id)
     recipe_ids = set(payload.recipeIds)
     _check_recipes(db, household_id, recipe_ids)
-    week = _week_to_change(db, household_id, start)
+    week = week_to_change(db, household_id, start)
     week.validated = False
     db.execute(delete(WeekRecipe).where(WeekRecipe.week_id == week.id))
     db.add_all(WeekRecipe(week_id=week.id, recipe_id=recipe_id) for recipe_id in recipe_ids)
@@ -162,7 +162,7 @@ def set_meal(
     lock_household(db, household_id, user_id)
     _check_recipes(db, household_id, {payload.recipeId})
     start = planning.monday(day)
-    week = _week_to_change(db, household_id, start)
+    week = week_to_change(db, household_id, start)
     at_meal = (Dish.week_id == week.id, Dish.day == day, Dish.slot == slot)
     eaters = list(db.scalars(select(Eater.user_id).join(Dish, Dish.id == Eater.dish_id).where(*at_meal)))
     if not eaters:  # nothing planned yet: the usual week, or everyone if all are usually out
@@ -189,7 +189,7 @@ def set_member_dish(
     lock_household(db, household_id, user_id)
     household_member(db, household_id, member_id)
     start = planning.monday(day)
-    week = _week_to_change(db, household_id, start)
+    week = week_to_change(db, household_id, start)
     dishes = list(db.scalars(select(Dish).where(Dish.week_id == week.id, Dish.day == day, Dish.slot == slot)))
     dish_ids = [dish.id for dish in dishes]
     db.execute(delete(Eater).where(Eater.user_id == member_id, Eater.dish_id.in_(dish_ids)))

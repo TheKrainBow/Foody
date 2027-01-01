@@ -24,6 +24,9 @@
     <noscript>Foody a besoin de JavaScript pour fonctionner.</noscript>
     <div id="root"></div>
     <script>
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {}); // opening without network
+    </script>
+    <script>
       // Phone keyboard: iOS lays it over the page. Shrink the app to what stays visible, and keep the field in sight.
       (function () {
         var viewport = window.visualViewport;

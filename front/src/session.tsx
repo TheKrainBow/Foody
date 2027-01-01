@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { AppState } from 'react-native';
 
 import { api, ApiError } from '@/api';
+import { forgetShopping, sendChanges } from '@/shoppingStore';
+import { readStored, writeStored } from '@/storage';
 
 export type User = { id: string; email: string | null; username: string; displayName: string };
 export type Person = { id: string; displayName: string; avatarUrl: string | null };
@@ -12,6 +14,10 @@ export type Invitation = { id: string; person: Person };
 /** `members` is empty for someone without a household. */
 export type Home = { members: Member[]; sent: Invitation[]; received: Invitation[] };
 
+/** The last session, to open the app without network. */
+const KEY = 'foody.session';
+type Stored = { user: User; home: Home };
+
 type State =
   | { status: 'loading' }
   | { status: 'error'; error: unknown }
@@ -19,7 +25,7 @@ type State =
   | { status: 'signedIn'; user: User; home: Home };
 type Session = {
   state: State;
-  /** Loads everything again, with the loading screen: at start and after signing in. */
+  /** Loads everything again: at start and after signing in. Shows the last session meanwhile, if any. */
   reload: () => void;
   /** Silent update, to see what the other members changed. */
   refresh: () => void;
@@ -33,10 +39,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'loading' });
 
   const reload = useCallback(() => {
-    setState({ status: 'loading' });
+    const stored = readStored<Stored>(KEY);
+    setState(stored ? { status: 'signedIn', ...stored } : { status: 'loading' });
     Promise.all([api<User>('GET', '/auth/me'), api<Home>('GET', '/household')]).then(
       ([user, home]) => setState({ status: 'signedIn', user, home }),
-      (error) => setState(isSignedOut(error) ? { status: 'signedOut' } : { status: 'error', error }),
+      (error) => {
+        if (isSignedOut(error)) setState({ status: 'signedOut' });
+        else if (!stored) setState({ status: 'error', error });
+      },
     );
   }, []);
   const setHome = useCallback(
@@ -55,9 +65,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(reload, [reload]);
+  useEffect(() => {
+    if (state.status === 'signedIn') writeStored(KEY, { user: state.user, home: state.home });
+    if (state.status === 'signedOut') writeStored(KEY, null);
+    // The lists belong to a household.
+    if (state.status === 'signedOut' || (state.status === 'signedIn' && !state.home.members.length)) forgetShopping();
+  }, [state]);
   const signedIn = state.status === 'signedIn';
   useEffect(() => {
     if (!signedIn) return;
+    void sendChanges();
     const subscription = AppState.addEventListener('change', (next) => next === 'active' && refresh());
     return () => subscription.remove();
   }, [signedIn, refresh]);

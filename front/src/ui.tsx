@@ -271,14 +271,20 @@ export function ErrorText({ error }: { error: unknown }) {
   ) : null;
 }
 
-/** Tab whose content comes in a later step. */
-export function ComingSoon({ title, message }: { title: string; message: string }) {
+/** Short choices, as buttons side by side. */
+export function Choices<T>({ items, onChoose }: { items: { label: string; value: T }[]; onChoose: (value: T) => void }) {
+  const colors = useColors();
   return (
-    <View style={{ flex: 1 }}>
-      <Header title={title} />
-      <Txt color="secondary" style={{ paddingHorizontal: 16 }}>
-        {message}
-      </Txt>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {items.map(({ label, value }) => (
+        <Pressable
+          key={label}
+          accessibilityRole="button"
+          onPress={() => onChoose(value)}
+          style={{ minHeight: 44, minWidth: 44, borderRadius: 14, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}>
+          <Txt variant="strong">{label}</Txt>
+        </Pressable>
+      ))}
     </View>
   );
 }

@@ -64,7 +64,7 @@ export default function WeekScreen() {
           </ScrollView>
           {!over && (
             <BottomBar inTabs>
-              <Button label="Valider et faire la liste" onPress={() => router.navigate('/courses')} />
+              <Button label="Valider et faire la liste" onPress={() => router.navigate({ pathname: '/courses', params: { week: start } })} />
             </BottomBar>
           )}
         </>

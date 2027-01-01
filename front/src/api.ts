@@ -12,18 +12,23 @@ export class ApiError extends Error {
  * The body is sent as JSON, except a Blob (photo) which is sent as is.
  */
 export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: object): Promise<T> {
+  const photo = body instanceof Blob;
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
       method,
-      headers: body && !(body instanceof Blob) ? { 'Content-Type': 'application/json' } : undefined,
-      body: body instanceof Blob ? body : body && JSON.stringify(body),
+      headers: body && !photo ? { 'Content-Type': 'application/json' } : undefined,
+      body: photo ? body : body && JSON.stringify(body),
+      // In a shop, a request can hang for minutes. A photo can really take that long.
+      signal: photo ? undefined : AbortSignal.timeout(30_000),
     });
   } catch {
     throw new ApiError(0, 'network');
   }
   // nginx answers in HTML when it limits requests or when the backend is down.
   const data = await response.json().catch(() => null);
+  // Cut on the way.
+  if (response.ok && response.status !== 204 && data === null) throw new ApiError(0, 'network');
   if (!response.ok) {
     const code = data?.error?.code ?? { 413: 'photo_too_big', 429: 'rate_limited' }[response.status] ?? 'server';
     throw new ApiError(response.status, code);

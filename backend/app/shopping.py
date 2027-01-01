@@ -38,10 +38,12 @@ class Serving:
 
 @dataclass(frozen=True)
 class Line:
+    key: str  # same ingredient and kind of unit: same key, whatever the quantity
     name: str
     aisle: str | None
     quantity: float
     unit: str
+    amount: int  # the quantity in g, ml or pieces
     sources: dict[str, float]  # recipe -> its part, in the line's unit
 
 
@@ -51,6 +53,11 @@ def _display_unit(base: str, amount: Fraction) -> str:
     if base == "ml":
         return "l" if amount >= 1000 else "cl" if amount >= 10 else "ml"
     return base
+
+
+def name_key(name: str) -> str:
+    """Two names with the same key are the same ingredient."""
+    return " ".join(name.split()).casefold()
 
 
 def shopping_list(dishes: list[Serving]) -> list[Line]:
@@ -67,7 +74,7 @@ def shopping_list(dishes: list[Serving]) -> list[Line]:
             continue
         for item in dish.items:
             base, size = UNITS[item.unit]
-            key = (" ".join(item.name.split()).casefold(), base)
+            key = (name_key(item.name), base)
             first.setdefault(key, item)
             if item.aisle:
                 aisles.setdefault(key, item.aisle)
@@ -86,10 +93,12 @@ def shopping_list(dishes: list[Serving]) -> list[Line]:
         size = UNITS[unit][1]
         lines.append(
             Line(
+                key=f"{key[0]}|{base}",
                 name=" ".join(first[key].name.split()),
                 aisle=aisles.get(key),
                 quantity=float(amount / size),
                 unit=unit,
+                amount=int(amount),
                 sources={recipe: round(float(part / size), 2) for recipe, part in parts.items()},
             )
         )

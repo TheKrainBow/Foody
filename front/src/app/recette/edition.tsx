@@ -6,7 +6,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, View, type ScrollViewI
 import { api } from '@/api';
 import { knownIngredients, parseQuantity, suggestIngredients, units, type Ingredient, type Recipe, type RecipeInput, type Unit } from '@/recipes';
 import { useColors } from '@/theme';
-import { BackButton, BottomBar, Button, Card, ErrorText, Field, Header, Icon, Input, Servings, Txt } from '@/ui';
+import { BackButton, BottomBar, Button, Card, Choices, ErrorText, Field, Header, Icon, Input, Servings, Txt } from '@/ui';
 
 type Row = { key: number; name: string; quantity: string; unit: Unit };
 
@@ -282,23 +282,6 @@ export default function RecipeForm() {
           <Button label="Enregistrer la recette" busy={busy === 'save'} disabled={!!busy} onPress={() => void save()} />
         </View>
       </BottomBar>
-    </View>
-  );
-}
-
-function Choices<T>({ items, onChoose }: { items: { label: string; value: T }[]; onChoose: (value: T) => void }) {
-  const colors = useColors();
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-      {items.map(({ label, value }) => (
-        <Pressable
-          key={label}
-          accessibilityRole="button"
-          onPress={() => onChoose(value)}
-          style={{ minHeight: 44, minWidth: 44, borderRadius: 14, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft }}>
-          <Txt variant="strong">{label}</Txt>
-        </Pressable>
-      ))}
     </View>
   );
 }
